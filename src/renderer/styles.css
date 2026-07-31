@@ -151,6 +151,29 @@ button.link:hover {
   background: var(--accent);
 }
 
+/* The block currently running. */
+#pips i.now {
+  background: var(--accent);
+  animation: pip-pulse 1.8s ease-in-out infinite;
+}
+
+#pips i.now.paused {
+  animation: none;
+  opacity: 0.4;
+}
+
+@keyframes pip-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
 #clock {
   font-size: 40px;
   font-weight: 300;
@@ -557,5 +580,10 @@ body[data-alert] #shell {
   }
   #progress-fill {
     transition: none;
+  }
+  /* Still distinguishable from both done and not-started, just not animated. */
+  #pips i.now {
+    animation: none;
+    opacity: 0.55;
   }
 }

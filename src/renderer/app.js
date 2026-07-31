@@ -44,13 +44,28 @@ function primaryLabel(t) {
 
 function renderPips(t) {
   const every = Math.max(1, t.longBreakEvery || 4);
-  const filled = t.cycleCount % every;
+  const inCycle = t.cycleCount % every;
+  // A full cycle reads as 0 remainder, but every dot should be lit, not none.
+  const allDone = t.cycleCount > 0 && inCycle === 0;
+  const completed = allDone ? every : inCycle;
+  // The block currently under way is the next dot along. Marking it means the row
+  // reflects the timer instead of sitting frozen for 25 minutes at a time.
+  const active =
+    t.phase === 'focus' && (t.status === 'running' || t.status === 'paused') && !allDone
+      ? completed
+      : -1;
+
   el.pips.replaceChildren();
   for (let i = 0; i < every; i += 1) {
     const pip = document.createElement('i');
-    if (i < (t.cycleCount > 0 && filled === 0 ? every : filled)) pip.className = 'on';
+    if (i < completed) pip.className = 'on';
+    else if (i === active) pip.className = t.status === 'paused' ? 'now paused' : 'now';
     el.pips.append(pip);
   }
+  el.pips.title =
+    `${completed} of ${every} focus blocks done this cycle` +
+    (active >= 0 ? ` · block ${active + 1} ${t.status}` : '') +
+    ` · long break after ${every}`;
 }
 
 function renderTimer(t) {
