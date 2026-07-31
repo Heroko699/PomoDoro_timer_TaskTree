@@ -38,8 +38,23 @@ export class Notification {
 }
 
 export const Menu = { buildFromTemplate: () => ({}) };
+
+/** Records every image the tray is given, so tests can assert none were falsy. */
+export const trayCalls = { images: [] };
+
 export class Tray {
-  setImage() {}
+  constructor(image) {
+    Tray.assertImage(image);
+    trayCalls.images.push(image);
+  }
+  static assertImage(image) {
+    // Mirrors the real failure: Electron throws this and it kills the main process.
+    if (!image) throw new Error("Failed to load image from path ''");
+  }
+  setImage(image) {
+    Tray.assertImage(image);
+    trayCalls.images.push(image);
+  }
   setToolTip() {}
   setContextMenu() {}
   displayBalloon() {}

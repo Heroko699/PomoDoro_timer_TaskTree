@@ -27,6 +27,8 @@ const iconCache = new Map();
 let tray = null;
 let handlers = {};
 let lastKey = null;
+// Electron's Tray has no getImage(), so the current icon has to be tracked here.
+let currentImage = null;
 
 function put(buf, x, y, [r, g, b], a = 255) {
   if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
@@ -105,7 +107,8 @@ function iconFor(key, spec) {
 
 export function create(h) {
   handlers = h;
-  tray = new Tray(renderIcon({ phase: PHASE.FOCUS, status: STATUS.IDLE, minutes: 25 }));
+  currentImage = renderIcon({ phase: PHASE.FOCUS, status: STATUS.IDLE, minutes: 25 });
+  tray = new Tray(currentImage);
   tray.setToolTip('Pomodoro Widget');
   tray.on('click', () => handlers.onShow?.());
   return tray;
@@ -118,7 +121,8 @@ export function update(state, sessionTitle) {
   const key = `${state.phase}:${state.status}:${minutes}`;
   if (key === lastKey) return;
   lastKey = key;
-  tray.setImage(iconFor(key, { phase: state.phase, status: state.status, minutes }));
+  currentImage = iconFor(key, { phase: state.phase, status: state.status, minutes });
+  tray.setImage(currentImage);
   const label = PHASE_LABEL[state.phase] ?? 'Focus';
   const status =
     state.status === STATUS.DONE
@@ -153,9 +157,10 @@ function rebuildMenu(state) {
 }
 
 /** Brief attention flash — the widget has no taskbar button to flash instead. */
-export function flash(durationMs = 5000) {
-  if (!tray) return;
-  const normal = tray.getImage?.() ?? null;
+export function flash(durationMs = 5000, intervalMs = 500) {
+  if (!tray || !currentImage) return;
+  const normal = currentImage;
+  // A fully transparent icon of the same size, alternated with the real one.
   const blank = nativeImage.createFromBitmap(Buffer.alloc(SIZE * SIZE * 4), {
     width: SIZE,
     height: SIZE,
@@ -166,13 +171,21 @@ export function flash(durationMs = 5000) {
   const id = setInterval(() => {
     if (!tray || Date.now() - started > durationMs) {
       clearInterval(id);
-      if (tray && normal) tray.setImage(normal);
+      if (tray) tray.setImage(normal);
       lastKey = null; // force the next update() to repaint
       return;
     }
     on = !on;
+    // Never pass a falsy image: Electron throws "Failed to load image from path ''"
+    // and an uncaught throw here kills the main process.
     tray.setImage(on ? blank : normal);
-  }, 500);
+  }, intervalMs);
+  if (id.unref) id.unref();
+}
+
+/** Exposed for tests: the icon currently shown in the tray. */
+export function getCurrentImage() {
+  return currentImage;
 }
 
 /** Fallback for when a native toast cannot be delivered. Has no AUMID requirement. */

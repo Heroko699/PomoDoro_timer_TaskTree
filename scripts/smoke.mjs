@@ -226,6 +226,43 @@ check('corrupt data file is preserved, not lost', () => {
   assert(store.get().version === 1, 'app still starts with usable data');
 });
 
+/* ---------- tray ---------- */
+
+const { trayCalls } = await import('electron');
+const tray = await import('../src/main/tray.js');
+
+check('tray renders an icon on create and on update', () => {
+  tray.create({});
+  assert(tray.getCurrentImage(), 'an icon exists after create');
+  tray.update({ phase: 'focus', status: 'running', remainingMs: 14 * 60000 }, 'a task');
+  assert(tray.getCurrentImage(), 'an icon exists after update');
+});
+
+// The end-of-block flash alternates the icon with a blank one. Passing a falsy image
+// throws inside a timer callback, which is an uncaught exception that kills the main
+// process — and it fired on every completed pomodoro.
+await (async () => {
+  const before = trayCalls.images.length;
+  const errors = [];
+  const onErr = (e) => errors.push(e);
+  process.on('uncaughtException', onErr);
+  try {
+    tray.flash(120, 20);
+    await new Promise((r) => setTimeout(r, 400));
+  } catch (err) {
+    errors.push(err);
+  }
+  process.off('uncaughtException', onErr);
+  check('tray flash never clears the icon', () => {
+    assert(trayCalls.images.length > before, 'flash actually cycled the icon');
+    assert(errors.length === 0, `flash threw: ${errors[0]?.message}`);
+    assert(
+      trayCalls.images.every(Boolean),
+      'every image handed to the tray must be non-null',
+    );
+  });
+})();
+
 /* ---------- native ---------- */
 
 check('koffi loads user32 for always-on-bottom', () => {
