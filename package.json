@@ -39,13 +39,14 @@
       "package.json"
     ],
     "asarUnpack": [
-      "**/node_modules/koffi/**"
+      "**/node_modules/koffi/**",
+      "**/node_modules/@koromix/**"
     ],
     "win": {
       "target": [
         "dir"
       ],
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.ico"
     }
   }
 }

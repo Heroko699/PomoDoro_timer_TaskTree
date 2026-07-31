@@ -136,6 +136,38 @@ function renderIcon(size) {
   return encodePng(size, size, out);
 }
 
+/* ---------------- ICO ---------------- */
+
+/**
+ * Builds a multi-size .ico from PNG entries (Vista+ reads PNG-compressed entries).
+ * We generate this ourselves because electron-builder's PNG->ICO converter is a WASM
+ * tool that fails with "could not allocate memory" on this machine.
+ */
+function encodeIco(sizes) {
+  const images = sizes.map((s) => ({ size: s, png: renderIcon(s) }));
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0); // reserved
+  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(images.length, 4);
+
+  const entries = [];
+  let offset = 6 + images.length * 16;
+  for (const img of images) {
+    const e = Buffer.alloc(16);
+    e[0] = img.size >= 256 ? 0 : img.size; // 0 means 256
+    e[1] = img.size >= 256 ? 0 : img.size;
+    e[2] = 0; // palette size
+    e[3] = 0; // reserved
+    e.writeUInt16LE(1, 4); // colour planes
+    e.writeUInt16LE(32, 6); // bits per pixel
+    e.writeUInt32LE(img.png.length, 8);
+    e.writeUInt32LE(offset, 12);
+    offset += img.png.length;
+    entries.push(e);
+  }
+  return Buffer.concat([header, ...entries, ...images.map((i) => i.png)]);
+}
+
 /* ---------------- WAV ---------------- */
 
 /** Two struck bell tones with exponential decay — short, soft, not alarming. */
@@ -198,6 +230,10 @@ fs.mkdirSync(path.join(root, 'src/renderer/public'), { recursive: true });
 const iconPath = path.join(root, 'assets/icon.png');
 fs.writeFileSync(iconPath, renderIcon(256));
 console.log(`wrote ${iconPath}`);
+
+const icoPath = path.join(root, 'assets/icon.ico');
+fs.writeFileSync(icoPath, encodeIco([16, 24, 32, 48, 64, 128, 256]));
+console.log(`wrote ${icoPath}`);
 
 const chimePath = path.join(root, 'src/renderer/public/chime.wav');
 fs.writeFileSync(chimePath, renderChime());

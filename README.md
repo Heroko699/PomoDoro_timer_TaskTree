@@ -12,7 +12,7 @@ carries the countdown** — it renders the remaining minutes directly into the i
 
 ```powershell
 npm install
-npm run gen:assets     # regenerate assets/icon.png and the chime (already committed)
+npm run gen:assets     # regenerate icon.png / icon.ico / chime.wav (already committed)
 npm test               # 17 logic checks: task rules, timer accuracy, persistence, koffi
 npm start              # build the renderer and run the app
 npm run dev            # Vite dev server + Electron with hot renderer reload
@@ -64,6 +64,10 @@ src/
 
 ### Gotchas worth remembering
 
+- The app icon is committed as a real `.ico` and referenced directly, because
+  electron-builder's PNG→ICO converter is a WASM tool that dies with
+  `WebAssembly.Memory(): could not allocate memory` on this machine. `gen-assets.mjs`
+  writes the multi-size `.ico` itself.
 - `app.setAppUserModelId()` must match `build.appId` or Windows **silently drops every
   toast**. Toasts usually only appear in a packaged build with a real shortcut; the tray
   balloon is the fallback.

@@ -4,3 +4,4 @@ release/
 *.log
 /screen.png
 /widget*.png
+/packed*.png
