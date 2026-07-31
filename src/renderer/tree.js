@@ -23,7 +23,7 @@ function buildNode(node, selected) {
   const row = document.createElement('div');
   row.className = 'node';
   row.dataset.id = node.id;
-  row.style.paddingLeft = `${node.depth * 14}px`;
+  row.style.paddingLeft = `${node.depth * 22}px`;
   if (node.done) row.classList.add('done');
   if (selected.has(node.id)) row.classList.add('selected');
   row.setAttribute('role', 'treeitem');
@@ -35,13 +35,6 @@ function buildNode(node, selected) {
   twist.title = node.collapsed ? 'Expand' : 'Collapse';
   if (node.hasChildren) twist.addEventListener('click', () => send('TASK_TOGGLE_COLLAPSED', { id: node.id }));
   row.append(twist);
-
-  const sess = document.createElement('button');
-  sess.className = `sess${selected.has(node.id) ? ' on' : ''}`;
-  sess.title = selected.has(node.id) ? 'Remove from this session' : 'Add to this session';
-  sess.setAttribute('aria-pressed', String(selected.has(node.id)));
-  sess.addEventListener('click', () => send('SESSION_TOGGLE', { id: node.id }));
-  row.append(sess);
 
   const check = document.createElement('button');
   check.className = 'check';
@@ -68,6 +61,13 @@ function buildNode(node, selected) {
   badge.textContent = badgeText(node);
   badge.title = 'Pomodoros: own (including subtasks)';
   row.append(badge);
+
+  const sess = document.createElement('button');
+  sess.className = `sess${selected.has(node.id) ? ' on' : ''}`;
+  sess.title = selected.has(node.id) ? 'Remove from this session' : 'Add to this session';
+  sess.setAttribute('aria-pressed', String(selected.has(node.id)));
+  sess.addEventListener('click', () => send('SESSION_TOGGLE', { id: node.id }));
+  row.append(sess);
 
   const del = document.createElement('button');
   del.className = 'del';

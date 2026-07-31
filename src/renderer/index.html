@@ -38,18 +38,23 @@
       </nav>
 
       <section id="panel-tasks" class="panel">
+        <form id="add-form">
+          <span id="add-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="18" height="18">
+              <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+              <path d="M10 6.5v7M6.5 10h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </span>
+          <input id="add-input" type="text" placeholder="Add a task" autocomplete="off" maxlength="200" />
+        </form>
+        <div id="tree" role="tree"></div>
         <div id="task-toolbar">
           <span id="today-count"></span>
           <div class="spacer"></div>
           <button id="btn-undo" class="link" hidden>Undo delete</button>
           <button id="btn-clear-session" class="link">Clear session</button>
         </div>
-        <div id="tree" role="tree"></div>
-        <form id="add-form">
-          <input id="add-input" type="text" placeholder="Add a task…" autocomplete="off" maxlength="200" />
-          <button type="submit" class="icon" aria-label="Add task">＋</button>
-        </form>
-        <p id="tree-hint">Tab / Shift+Tab to nest · Alt+↑↓ to reorder · ◯ adds to this session</p>
+        <p id="tree-hint">Tab / Shift+Tab to nest · Alt+↑↓ to reorder · dot on the right adds to this session</p>
       </section>
 
       <section id="panel-settings" class="panel" hidden>

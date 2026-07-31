@@ -223,12 +223,15 @@ function startWatchdog() {
   // One FFI call every 2s. Cheap, and it is what makes this survive the many
   // undocumented ways Windows re-orders windows (UAC, RDP, Explorer restarts,
   // fullscreen apps exiting).
+  // 250ms rather than something lazier: this interval is what restores the widget
+  // after Show Desktop, so anything slower shows up as a visible lag when the user
+  // hits Win+D. The work is a handful of FFI calls — microseconds.
   watchdog = setInterval(() => {
     if (!enabled || !win || win.isDestroyed()) return;
     if (win.isFocused() || Date.now() < boostUntil) return;
     unminimizeIfNeeded();
     sink();
-  }, 2000);
+  }, 250);
   if (watchdog.unref) watchdog.unref();
 }
 
