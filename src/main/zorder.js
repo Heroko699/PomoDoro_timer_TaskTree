@@ -31,7 +31,6 @@ let watchdog = null;
 let boostUntil = 0;
 let enabled = true;
 let available = false;
-let useProgmanAnchor = false; // R2 fallback: insert just above the desktop instead
 
 function load() {
   if (api || process.platform !== 'win32') return api;
@@ -54,6 +53,7 @@ function load() {
       FindWindowW: user32.func('uint64 __stdcall FindWindowW(str16 lpClassName, str16 lpWindowName)'),
       GetWindow: user32.func('uint64 __stdcall GetWindow(uint64 hWnd, uint32 uCmd)'),
       IsWindowVisible: user32.func('bool __stdcall IsWindowVisible(uint64 hWnd)'),
+      GetClassNameW: user32.func('int __stdcall GetClassNameW(uint64 hWnd, _Out_ uint16_t *buf, int nMaxCount)'),
     };
     available = true;
   } catch (err) {
@@ -80,10 +80,48 @@ function handle() {
   return hwnd;
 }
 
-function progman() {
+function classNameOf(h) {
   try {
-    const h = api.FindWindowW('Progman', null);
-    return h && h !== 0n ? BigInt(h) : null;
+    const buf = new Uint16Array(64);
+    const n = api.GetClassNameW(h, buf, 64);
+    if (!n) return '';
+    return String.fromCharCode(...buf.subarray(0, n));
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The window immediately above the desktop's wallpaper stack.
+ *
+ * HWND_BOTTOM is not usable here: on Windows 11 the wallpaper is painted by a WorkerW
+ * window that sits *above* Progman, so a window at the true bottom is hidden by the
+ * wallpaper itself and is never visible — not even on Show Desktop. Sinking to just
+ * above that stack keeps the widget behind every real application while leaving it
+ * visible on the desktop.
+ *
+ * Returns the handle to insert ourselves after, or null to fall back to HWND_BOTTOM.
+ */
+function desktopAnchor(self) {
+  try {
+    const progman = api.FindWindowW('Progman', null);
+    if (!progman) return null;
+    let bottom = BigInt(progman);
+    let above = BigInt(api.GetWindow(bottom, GW_HWNDPREV) || 0);
+    let guard = 0;
+    // Climb past every consecutive wallpaper window sitting above Progman. Our own
+    // window must be skipped too — an Electron window reports the same class as
+    // Chrome, and inserting a window after itself is a silent no-op.
+    while (above && guard++ < 32) {
+      const cls = classNameOf(above);
+      const isWallpaper = cls === 'WorkerW' || cls === 'Progman' || cls === 'SHELLDLL_DefView';
+      if (!isWallpaper && above !== self) break;
+      bottom = above;
+      above = BigInt(api.GetWindow(bottom, GW_HWNDPREV) || 0);
+    }
+    // `above` is the lowest real application window; inserting after it puts us
+    // directly on top of the wallpaper stack and below everything else.
+    return above || null;
   } catch {
     return null;
   }
@@ -123,20 +161,8 @@ export function sink({ force = false } = {}) {
   const h = handle();
   if (h === null) return;
   try {
-    if (useProgmanAnchor) {
-      const pm = progman();
-      const above = pm ? BigInt(api.GetWindow(pm, GW_HWNDPREV) || 0) : 0n;
-      api.SetWindowPos(h, above, 0, 0, 0, 0, SINK_FLAGS);
-      return;
-    }
-    api.SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SINK_FLAGS);
-    // If HWND_BOTTOM put us below the desktop window the widget vanishes entirely.
-    // Detect that once and switch to anchoring just above Progman instead.
-    if (!api.IsWindowVisible(h)) {
-      useProgmanAnchor = true;
-      console.warn('[zorder] HWND_BOTTOM hid the window; switching to Progman anchor');
-      sink({ force: true });
-    }
+    const anchor = desktopAnchor(h);
+    api.SetWindowPos(h, anchor ?? HWND_BOTTOM, 0, 0, 0, 0, SINK_FLAGS);
   } catch (err) {
     console.warn('[zorder] sink failed:', err.message);
   }
