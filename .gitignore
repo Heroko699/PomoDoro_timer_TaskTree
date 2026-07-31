@@ -1,0 +1,6 @@
+node_modules/
+dist/
+release/
+*.log
+/screen.png
+/widget*.png

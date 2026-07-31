@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' data:; style-src 'self' 'unsafe-inline'" />
+    <title>Pomodoro Widget</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-mode="compact">
+    <div id="shell">
+      <header id="titlebar">
+        <span id="grip" aria-hidden="true">⠿</span>
+        <span id="tb-label"></span>
+        <div id="tb-actions">
+          <button id="btn-mode" class="icon" title="Show tasks" aria-label="Show tasks">⌃</button>
+          <button id="btn-hide" class="icon" title="Hide to tray" aria-label="Hide to tray">✕</button>
+        </div>
+      </header>
+
+      <section id="timer">
+        <div id="phase-row">
+          <span id="phase-label">Focus</span>
+          <span id="pips" aria-hidden="true"></span>
+        </div>
+        <div id="clock">25:00</div>
+        <div id="controls">
+          <button id="btn-primary" class="primary">Start focus</button>
+          <button id="btn-reset" class="icon" title="Reset" aria-label="Reset">⟲</button>
+          <button id="btn-skip" class="icon" title="Skip" aria-label="Skip">⏭</button>
+        </div>
+        <div id="progress"><div id="progress-fill"></div></div>
+        <button id="session-chips" type="button" title="Open task list"></button>
+      </section>
+
+      <nav id="tabs">
+        <button data-tab="tasks" class="active">Tasks</button>
+        <button data-tab="settings">Settings</button>
+      </nav>
+
+      <section id="panel-tasks" class="panel">
+        <div id="task-toolbar">
+          <span id="today-count"></span>
+          <div class="spacer"></div>
+          <button id="btn-undo" class="link" hidden>Undo delete</button>
+          <button id="btn-clear-session" class="link">Clear session</button>
+        </div>
+        <div id="tree" role="tree"></div>
+        <form id="add-form">
+          <input id="add-input" type="text" placeholder="Add a task…" autocomplete="off" maxlength="200" />
+          <button type="submit" class="icon" aria-label="Add task">＋</button>
+        </form>
+        <p id="tree-hint">Tab / Shift+Tab to nest · Alt+↑↓ to reorder · ◯ adds to this session</p>
+      </section>
+
+      <section id="panel-settings" class="panel" hidden>
+        <label class="row"><span>Focus minutes</span><input type="number" min="1" max="120" data-setting="focusMinutes" /></label>
+        <label class="row"><span>Short break</span><input type="number" min="1" max="120" data-setting="shortBreakMinutes" /></label>
+        <label class="row"><span>Long break</span><input type="number" min="1" max="120" data-setting="longBreakMinutes" /></label>
+        <label class="row"><span>Long break every</span><input type="number" min="1" max="12" data-setting="longBreakEvery" /></label>
+        <hr />
+        <label class="row"><span>Sound</span><input type="checkbox" data-setting="soundEnabled" /></label>
+        <label class="row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" data-setting="volume" /></label>
+        <label class="row"><span>Notifications</span><input type="checkbox" data-setting="notificationsEnabled" /></label>
+        <label class="row"><span>Stay behind other windows</span><input type="checkbox" data-setting="alwaysOnBottom" /></label>
+        <label class="row"><span>Completing a task completes its subtasks</span><input type="checkbox" data-setting="cascadeComplete" /></label>
+        <label class="row"><span>Hide completed tasks</span><input type="checkbox" data-setting="hideCompleted" /></label>
+        <label class="row"><span>Start on login</span><input type="checkbox" data-setting="launchAtLogin" /></label>
+        <hr />
+        <div class="row">
+          <button id="btn-test-sound" class="link">Test sound</button>
+          <button id="btn-data-folder" class="link">Open data folder</button>
+        </div>
+        <p id="zorder-warning" hidden>Always-on-bottom is unavailable — the widget will behave like a normal window.</p>
+      </section>
+    </div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
