@@ -50,6 +50,16 @@ The checked-in gallery contains captures from the actual renderer, covering the
 compact timer, expanded task tree, one-month heatmap, settings, and all three
 themes. Open [`docs/screenshots.md`](docs/screenshots.md) for the full gallery.
 
+<div align="center">
+  <img src="promo/product-screens/cozy-compact-focus.png" alt="Cozy compact focus timer" width="420" />
+  <img src="promo/product-screens/cozy-expanded-tasks.png" alt="Cozy expanded task tree" width="260" />
+  <img src="promo/product-screens/cozy-progress-heatmap.png" alt="Cozy monthly task heatmap" width="260" />
+  <img src="promo/product-screens/monochrome-expanded-tasks.png" alt="Monochrome expanded task tree" width="260" />
+  <img src="promo/product-screens/bold-expanded-tasks.png" alt="Bold expanded task tree" width="260" />
+  <img src="promo/product-screens/bold-settings-theme.png" alt="Bold theme settings" width="260" />
+  <img src="promo/product-screens/cozy-settings-phone-sync.png" alt="Phone sync settings" width="260" />
+</div>
+
 ## Architecture
 
 All state lives in the Electron main process; the renderer is a pure function of
