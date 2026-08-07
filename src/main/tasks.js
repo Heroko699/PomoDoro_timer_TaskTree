@@ -1,10 +1,16 @@
-import { MAX_DEPTH } from '../shared/constants.js';
+import { MAX_DEPTH, todayKey } from '../shared/constants.js';
 import * as store from './store.js';
 
 let lastDeleted = null; // in-memory single-level undo, discarded on quit
 
 function db() {
   return store.get().tasks;
+}
+
+function recordCompletion(state, at) {
+  const key = todayKey(new Date(at));
+  const history = state.stats.taskCompletionsByDay ?? (state.stats.taskCompletionsByDay = {});
+  history[key] = Math.max(0, Number(history[key]) || 0) + 1;
 }
 
 function newId() {
@@ -110,13 +116,16 @@ export function toggleCollapsed(id) {
  * without an undo stack.
  */
 export function setDone(id, done, cascade = true) {
-  const t = db();
+  const state = store.get();
+  const t = state.tasks;
   const node = t.byId[id];
   if (!node) return;
   const now = Date.now();
+  const wasDone = node.done;
   node.done = !!done;
   node.doneVia = done ? 'self' : null;
   node.completedAt = done ? now : null;
+  if (done && !wasDone) recordCompletion(state, now);
   if (!cascade) return;
   for (const cid of descendantIds(id)) {
     const child = t.byId[cid];
@@ -126,6 +135,7 @@ export function setDone(id, done, cascade = true) {
         child.done = true;
         child.doneVia = 'parent';
         child.completedAt = now;
+        recordCompletion(state, now);
       }
     } else if (child.doneVia === 'parent') {
       child.done = false;

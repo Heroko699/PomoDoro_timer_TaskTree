@@ -8,6 +8,7 @@ import * as timer from './timer.js';
 import * as zorder from './zorder.js';
 import * as tray from './tray.js';
 import * as notify from './notify.js';
+import * as sync from './sync.js';
 
 // Must be set before any window or notification exists, and must match build.appId,
 // or Windows silently drops every toast.
@@ -169,7 +170,7 @@ function sessionSummary() {
   return titles.length === 1 ? titles[0] : `${titles[0]} · +${titles.length - 1} more`;
 }
 
-function buildSnapshot() {
+function buildSnapshot(focusTaskId = null) {
   const d = data();
   const t = timer.snapshot();
   return {
@@ -184,17 +185,21 @@ function buildSnapshot() {
         .map((n) => ({ id: n.id, title: n.title, done: n.done })),
     },
     tasks: tasks.flatten({ hideCompleted: d.settings.hideCompleted }),
+    taskCompletionHistory: { ...(d.stats.taskCompletionsByDay ?? {}) },
+    sync: sync.info(),
+    focusTaskId,
     canUndo: tasks.canUndo(),
     today: d.stats.byDay[todayKey()] ?? { focusMs: 0, completed: 0 },
     zorderAvailable: zorder.isAvailable(),
   };
 }
 
-function pushState() {
+function pushState(focusTaskId = null) {
   if (!win || win.isDestroyed()) return;
-  const snap = buildSnapshot();
+  const snap = buildSnapshot(focusTaskId);
   win.webContents.send(CH.STATE, snap);
   tray.update(snap.timer, sessionSummary());
+  sync.publish(snap);
 }
 
 const COMMANDS = {
@@ -209,7 +214,7 @@ const COMMANDS = {
   QUIT: () => quit(),
   OPEN_DATA_FOLDER: () => shell.openPath(app.getPath('userData')),
 
-  TASK_ADD: ({ title, parentId }) => tasks.add({ title, parentId }),
+  TASK_ADD: ({ title, parentId }) => ({ focusTaskId: tasks.add({ title, parentId }) }),
   TASK_RENAME: ({ id, title }) => tasks.rename(id, title),
   TASK_ESTIMATE: ({ id, value }) => tasks.setEstimate(id, value),
   TASK_TOGGLE_DONE: ({ id, done }) => tasks.setDone(id, done, data().settings.cascadeComplete),
@@ -229,6 +234,7 @@ const COMMANDS = {
     s[key] = value;
     if (key === 'alwaysOnBottom') zorder.setEnabled(value);
     if (key === 'launchAtLogin') applyLaunchAtLogin(value);
+    if (key === 'syncEnabled') sync.setEnabled(value);
     timer.applySettings();
   },
 };
@@ -240,6 +246,7 @@ function applyLaunchAtLogin(enabled) {
 
 function quit() {
   isQuitting = true;
+  sync.stop();
   store.flush();
   app.quit();
 }
@@ -247,6 +254,7 @@ function quit() {
 function start() {
   store.init();
   tasks.validate();
+  sync.init({ onInfoChanged: () => pushState() });
 
   timer.init({
     onTick: () => pushState(),
@@ -286,13 +294,14 @@ function start() {
   ipcMain.on(CH.CMD, (_e, msg) => {
     const fn = COMMANDS[msg?.type];
     if (!fn) return;
+    let result = null;
     try {
-      fn(msg.payload ?? {});
+      result = fn(msg.payload ?? {});
     } catch (err) {
       console.error(`[cmd] ${msg.type} failed:`, err.message);
     }
     store.save();
-    pushState();
+    pushState(result?.focusTaskId ?? null);
   });
 
   powerMonitor.on('suspend', () => timer.onSuspend());

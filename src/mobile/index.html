@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#211a1f" />
+    <title>Pomodoro Pocket</title>
+    <link rel="manifest" href="/mobile/manifest.webmanifest" />
+    <link rel="stylesheet" href="/mobile/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <div>
+          <p class="eyebrow">desktop companion</p>
+          <h1>Pomodoro Pocket</h1>
+        </div>
+        <span id="connection-dot" class="connection-dot" aria-label="Disconnected"></span>
+      </header>
+
+      <section id="connect-card" class="card connect-card" aria-labelledby="connect-heading">
+        <p class="eyebrow">one little bridge</p>
+        <h2 id="connect-heading">Connect to your desktop</h2>
+        <p class="muted">Keep this phone and your Windows PC on the same private Wi‑Fi.</p>
+        <form id="connect-form">
+          <label>
+            <span>Desktop address</span>
+            <input id="address" inputmode="url" autocomplete="url" placeholder="http://192.168.1.10:49321" required />
+          </label>
+          <label>
+            <span>Pairing token</span>
+            <input id="token" type="password" autocomplete="one-time-code" placeholder="Paste the token from Settings" required />
+          </label>
+          <button class="primary" type="submit">Connect timer</button>
+        </form>
+        <p id="connect-error" class="error" role="alert" hidden></p>
+      </section>
+
+      <section id="timer-card" class="card timer-card" aria-live="polite" hidden>
+        <div class="timer-topline">
+          <span id="phase-label">Focus</span>
+          <span id="connection-label" class="connection-label">Connected</span>
+        </div>
+        <div id="clock" class="clock" role="timer">25:00</div>
+        <p id="task-title" class="task-title">No task selected</p>
+        <p id="timer-status" class="timer-status">Waiting for the desktop</p>
+        <div class="timer-track" aria-hidden="true"><span id="timer-fill"></span></div>
+        <div class="timer-footer">
+          <span id="session-count">0 tasks in session</span>
+          <button id="disconnect" class="link" type="button">Disconnect</button>
+        </div>
+      </section>
+
+      <section class="card install-card">
+        <p class="eyebrow">make it feel like an app</p>
+        <h2>Add to Home Screen</h2>
+        <p class="muted">In Safari, tap Share → Add to Home Screen. The pocket timer will open like a small companion app.</p>
+      </section>
+
+      <footer>Read-only sync for now · the desktop remains the source of truth</footer>
+    </main>
+    <script type="module" src="/mobile/app.js"></script>
+  </body>
+</html>

@@ -6,78 +6,161 @@
     <title>Pomodoro Widget</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
-  <body data-mode="compact">
-    <div id="shell">
-      <header id="titlebar">
+  <body data-mode="compact" data-theme="cozy">
+    <main id="shell" class="widget-shell" aria-label="Pomodoro Widget">
+      <header id="titlebar" class="widget-titlebar" aria-label="Pomodoro Widget window controls">
         <span id="grip" aria-hidden="true">⠿</span>
-        <span id="tb-label"></span>
-        <div id="tb-actions">
-          <button id="btn-mode" class="icon" title="Show tasks" aria-label="Show tasks">⌃</button>
-          <button id="btn-hide" class="icon" title="Hide to tray" aria-label="Hide to tray">✕</button>
+        <span class="brand-mark" aria-hidden="true">☕</span>
+        <span id="tb-label">Pomodoro</span>
+        <div id="tb-actions" class="titlebar-actions">
+          <button id="btn-mode" type="button" class="icon" title="Toggle task list" aria-label="Toggle task list">⌃</button>
+          <button id="btn-hide" type="button" class="icon" title="Hide Pomodoro Widget to tray" aria-label="Hide Pomodoro Widget to tray">✕</button>
         </div>
       </header>
 
-      <section id="timer">
-        <div id="phase-row">
+      <section id="timer" class="timer-panel" aria-labelledby="phase-label">
+        <div id="phase-row" class="phase-row" aria-live="polite">
+          <span class="phase-spark" aria-hidden="true">✦</span>
           <span id="phase-label">Focus</span>
           <span id="pips" aria-hidden="true"></span>
         </div>
-        <div id="clock">25:00</div>
-        <div id="controls">
-          <button id="btn-primary" class="primary">Start focus</button>
-          <button id="btn-reset" class="icon" title="Reset" aria-label="Reset">⟲</button>
-          <button id="btn-skip" class="icon" title="Skip" aria-label="Skip">⏭</button>
+        <div id="clock" role="timer" aria-label="Time remaining" aria-live="off">25:00</div>
+        <div id="controls" class="timer-controls" role="group" aria-label="Timer controls">
+          <button id="btn-primary" type="button" class="primary" title="Start or pause the current timer" aria-label="Start or pause the current timer">Start focus</button>
+          <button id="btn-reset" type="button" class="icon" title="Reset timer" aria-label="Reset timer">⟲</button>
+          <button id="btn-skip" type="button" class="icon" title="Skip current phase" aria-label="Skip current phase">⏭</button>
         </div>
-        <div id="progress"><div id="progress-fill"></div></div>
-        <button id="session-chips" type="button" title="Open task list"></button>
+        <div id="progress" class="timer-progress" aria-hidden="true"><div id="progress-fill"></div></div>
+        <button id="session-chips" type="button" title="Open the current session task list" aria-label="Open the current session task list"></button>
       </section>
 
-      <nav id="tabs">
-        <button data-tab="tasks" class="active">Tasks</button>
-        <button data-tab="settings">Settings</button>
+      <nav id="tabs" class="section-tabs" aria-label="Widget sections">
+        <button type="button" data-tab="tasks" class="active" aria-selected="true" title="Show tasks">Tasks</button>
+        <button type="button" data-tab="progress" aria-selected="false" title="Show completion progress">Progress</button>
+        <button type="button" data-tab="settings" aria-selected="false" title="Show settings">Settings</button>
       </nav>
 
-      <section id="panel-tasks" class="panel">
-        <form id="add-form">
+      <section id="panel-tasks" class="panel task-panel" aria-labelledby="tasks-heading">
+        <div class="panel-intro task-panel-intro">
+          <span class="panel-kicker" aria-hidden="true">☕ tiny wins</span>
+          <h2 id="tasks-heading" class="panel-heading">Task nest</h2>
+        </div>
+        <form id="add-form" class="task-entry" aria-label="Add a task">
           <span id="add-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="18" height="18">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
               <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
               <path d="M10 6.5v7M6.5 10h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
             </svg>
           </span>
-          <input id="add-input" type="text" placeholder="Add a task" autocomplete="off" maxlength="200" />
+          <input id="add-input" type="text" placeholder="Add a little task" title="Add a new task" aria-label="New task" autocomplete="off" maxlength="200" />
         </form>
-        <div id="tree" role="tree"></div>
-        <div id="task-toolbar">
-          <span id="today-count"></span>
+        <div id="tree" class="task-tree" role="tree" aria-label="Your tasks"></div>
+        <div id="task-toolbar" class="task-toolbar" role="group" aria-label="Task actions">
+          <span id="today-count" aria-live="polite"></span>
           <div class="spacer"></div>
-          <button id="btn-undo" class="link" hidden>Undo delete</button>
-          <button id="btn-clear-session" class="link">Clear session</button>
+          <button id="btn-undo" type="button" class="link" title="Undo the last deleted task" aria-label="Undo the last deleted task" hidden>Undo delete</button>
+          <button id="btn-clear-session" type="button" class="link" title="Clear the current focus session" aria-label="Clear the current focus session">Clear session</button>
         </div>
-        <p id="tree-hint">Tab / Shift+Tab to nest · Alt+↑↓ to reorder · dot on the right adds to this session</p>
+        <p id="tree-hint">Tab / Shift+Tab nests · Alt+↑↓ reorders · the dot adds a task to this session</p>
       </section>
 
-      <section id="panel-settings" class="panel" hidden>
-        <label class="row"><span>Focus minutes</span><input type="number" min="1" max="120" data-setting="focusMinutes" /></label>
-        <label class="row"><span>Short break</span><input type="number" min="1" max="120" data-setting="shortBreakMinutes" /></label>
-        <label class="row"><span>Long break</span><input type="number" min="1" max="120" data-setting="longBreakMinutes" /></label>
-        <label class="row"><span>Long break every</span><input type="number" min="1" max="12" data-setting="longBreakEvery" /></label>
-        <hr />
-        <label class="row"><span>Sound</span><input type="checkbox" data-setting="soundEnabled" /></label>
-        <label class="row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" data-setting="volume" /></label>
-        <label class="row"><span>Notifications</span><input type="checkbox" data-setting="notificationsEnabled" /></label>
-        <label class="row"><span>Stay behind other windows</span><input type="checkbox" data-setting="alwaysOnBottom" /></label>
-        <label class="row"><span>Completing a task completes its subtasks</span><input type="checkbox" data-setting="cascadeComplete" /></label>
-        <label class="row"><span>Hide completed tasks</span><input type="checkbox" data-setting="hideCompleted" /></label>
-        <label class="row"><span>Start on login</span><input type="checkbox" data-setting="launchAtLogin" /></label>
-        <hr />
-        <div class="row">
-          <button id="btn-test-sound" class="link">Test sound</button>
-          <button id="btn-data-folder" class="link">Open data folder</button>
+      <section id="panel-settings" class="panel settings-panel" aria-labelledby="settings-heading" hidden>
+        <div class="panel-intro settings-intro">
+          <span class="panel-kicker" aria-hidden="true">✦ make it yours</span>
+          <h2 id="settings-heading" class="panel-heading">Focus recipe</h2>
         </div>
-        <p id="zorder-warning" hidden>Always-on-bottom is unavailable — the widget will behave like a normal window.</p>
+        <div class="settings-group settings-appearance" role="group" aria-labelledby="settings-appearance-heading">
+          <h3 id="settings-appearance-heading" class="settings-heading">Appearance</h3>
+          <label class="row"><span>Theme</span><select data-setting="theme" aria-label="Choose widget theme" title="Choose widget theme">
+            <option value="cozy">Cozy</option>
+            <option value="monochrome">Monochrome</option>
+            <option value="bold">Bold</option>
+          </select></label>
+        </div>
+        <hr aria-hidden="true" />
+        <div class="settings-group settings-timing" role="group" aria-labelledby="settings-timing-heading">
+          <h3 id="settings-timing-heading" class="settings-heading">Timing</h3>
+          <label class="row"><span>Focus minutes</span><input type="number" min="1" max="120" data-setting="focusMinutes" aria-label="Focus duration in minutes" title="Focus duration in minutes" /></label>
+          <label class="row"><span>Short break</span><input type="number" min="1" max="120" data-setting="shortBreakMinutes" aria-label="Short break duration in minutes" title="Short break duration in minutes" /></label>
+          <label class="row"><span>Long break</span><input type="number" min="1" max="120" data-setting="longBreakMinutes" aria-label="Long break duration in minutes" title="Long break duration in minutes" /></label>
+          <label class="row"><span>Long break every</span><input type="number" min="1" max="12" data-setting="longBreakEvery" aria-label="Focus blocks before a long break" title="Focus blocks before a long break" /></label>
+        </div>
+        <hr aria-hidden="true" />
+        <div class="settings-group settings-alerts" role="group" aria-labelledby="settings-alerts-heading">
+          <h3 id="settings-alerts-heading" class="settings-heading">Sounds &amp; nudges</h3>
+          <label class="row"><span>Sound</span><input type="checkbox" data-setting="soundEnabled" aria-label="Enable focus and break sounds" title="Enable focus and break sounds" /></label>
+          <label class="row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" data-setting="volume" aria-label="Alert volume" title="Alert volume" /></label>
+          <label class="row"><span>Notifications</span><input type="checkbox" data-setting="notificationsEnabled" aria-label="Enable desktop notifications" title="Enable desktop notifications" /></label>
+        </div>
+        <hr aria-hidden="true" />
+        <div class="settings-group settings-behavior" role="group" aria-labelledby="settings-behavior-heading">
+          <h3 id="settings-behavior-heading" class="settings-heading">Cozy workspace</h3>
+          <label class="row"><span>Stay behind other windows</span><input type="checkbox" data-setting="alwaysOnBottom" aria-label="Keep widget behind other windows" title="Keep widget behind other windows" /></label>
+          <label class="row"><span>Completing a task completes its subtasks</span><input type="checkbox" data-setting="cascadeComplete" aria-label="Complete subtasks with their parent task" title="Complete subtasks with their parent task" /></label>
+          <label class="row"><span>Hide completed tasks</span><input type="checkbox" data-setting="hideCompleted" aria-label="Hide completed tasks" title="Hide completed tasks" /></label>
+          <label class="row"><span>Start on login</span><input type="checkbox" data-setting="launchAtLogin" aria-label="Start Pomodoro Widget when I sign in" title="Start Pomodoro Widget when I sign in" /></label>
+        </div>
+        <hr aria-hidden="true" />
+        <div class="settings-group settings-sync" role="group" aria-labelledby="settings-sync-heading">
+          <h3 id="settings-sync-heading" class="settings-heading">Phone sync</h3>
+          <label class="row"><span>Enable local bridge</span><input type="checkbox" data-setting="syncEnabled" aria-label="Enable the phone sync bridge" title="Expose the timer to the phone companion on the local network" /></label>
+          <div id="sync-details" class="sync-details" hidden>
+            <div class="sync-detail"><span>Address</span><code id="sync-address">Waiting for bridge…</code></div>
+            <div class="sync-detail"><span>Phone</span><code id="sync-mobile-url">Open the address + /mobile</code></div>
+            <div class="sync-detail"><span>Token</span><code id="sync-token">—</code></div>
+            <button id="btn-copy-sync" type="button" class="link sync-copy" title="Copy the phone bridge address and token" aria-label="Copy the phone bridge address and token">Copy pairing details</button>
+            <p id="sync-status" class="sync-status" role="status">Turn this on to pair the phone companion.</p>
+          </div>
+        </div>
+        <hr aria-hidden="true" />
+        <div class="row settings-actions" role="group" aria-label="Settings actions">
+          <button id="btn-test-sound" type="button" class="link" title="Play a test sound" aria-label="Play a test sound">Test sound</button>
+          <button id="btn-data-folder" type="button" class="link" title="Open the Pomodoro data folder" aria-label="Open the Pomodoro data folder">Open data folder</button>
+        </div>
+        <p id="zorder-warning" role="alert" hidden>Always-on-bottom is unavailable — the widget will behave like a normal window.</p>
       </section>
-    </div>
+
+      <section id="panel-progress" class="panel progress-panel" aria-labelledby="progress-heading" hidden>
+        <div class="panel-intro progress-intro">
+          <span class="panel-kicker" aria-hidden="true">✦ little streaks</span>
+          <h2 id="progress-heading" class="panel-heading">Progress</h2>
+        </div>
+        <section id="heatmap" class="heatmap" data-window="month" aria-labelledby="heatmap-heading">
+          <div class="heatmap-header">
+            <div class="heatmap-title-group">
+              <div class="heatmap-meta">
+                <span class="panel-kicker" aria-hidden="true">completion garden</span>
+                <span class="heatmap-period"><span class="heatmap-period-dot" aria-hidden="true"></span> This month</span>
+              </div>
+              <h3 id="heatmap-heading" class="heatmap-heading">Task heatmap</h3>
+              <p class="heatmap-subtitle">One month of completed tasks</p>
+            </div>
+            <span id="heatmap-total" class="heatmap-total" aria-live="polite"></span>
+          </div>
+          <div class="heatmap-calendar" role="group" aria-label="Current calendar month completion history">
+            <div class="heatmap-weekdays" aria-hidden="true">
+              <span title="Sunday"><abbr title="Sunday">Su</abbr></span>
+              <span title="Monday"><abbr title="Monday">Mo</abbr></span>
+              <span title="Tuesday"><abbr title="Tuesday">Tu</abbr></span>
+              <span title="Wednesday"><abbr title="Wednesday">We</abbr></span>
+              <span title="Thursday"><abbr title="Thursday">Th</abbr></span>
+              <span title="Friday"><abbr title="Friday">Fr</abbr></span>
+              <span title="Saturday"><abbr title="Saturday">Sa</abbr></span>
+            </div>
+            <div id="heatmap-grid" class="heatmap-grid" role="grid" aria-label="Task completions for the current calendar month"></div>
+          </div>
+          <div class="heatmap-footer">
+            <span class="heatmap-history-label">Task history</span>
+            <div class="heatmap-legend" role="img" aria-label="Completion intensity: less to more">
+              <span class="heatmap-legend-label">Less</span>
+              <span class="heatmap-legend-swatches" aria-hidden="true"><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i></span>
+              <span class="heatmap-legend-label">More</span>
+            </div>
+          </div>
+        </section>
+        <p class="progress-note">Every completed task adds a little square. Brighter days mean more finished work.</p>
+      </section>
+    </main>
     <script type="module" src="./app.js"></script>
   </body>
 </html>

@@ -2,6 +2,7 @@
   "name": "pomodoro-widget",
   "version": "0.1.0",
   "private": true,
+  "author": "Pomodoro Widget",
   "description": "Minimal always-on-bottom Pomodoro widget with a nested task list.",
   "type": "module",
   "main": "src/main/main.js",
@@ -11,7 +12,8 @@
     "gen:assets": "node scripts/gen-assets.mjs",
     "build:renderer": "vite build",
     "start": "npm run build:renderer && electron .",
-    "pack": "npm run build:renderer && electron-builder --win --dir"
+    "pack": "npm run build:renderer && electron-builder --win --dir",
+    "pack:portable": "npm run build:renderer && electron-builder --win portable"
   },
   "dependencies": {
     "koffi": "^3.1.4"
@@ -34,6 +36,7 @@
       "src/main/**",
       "src/preload/**",
       "src/shared/**",
+      "src/mobile/**",
       "dist/renderer/**",
       "assets/**",
       "package.json"

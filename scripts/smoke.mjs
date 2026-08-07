@@ -12,6 +12,7 @@ import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import * as vm from 'node:vm';
 
 // Isolate from the real user data so a smoke run never touches live tasks.
 const sandbox = path.join(os.tmpdir(), `pomo-smoke-${Date.now()}`);
@@ -47,6 +48,8 @@ const store = await import('../src/main/store.js');
 const tasks = await import('../src/main/tasks.js');
 const timer = await import('../src/main/timer.js');
 const zorder = await import('../src/main/zorder.js');
+const { todayKey: sharedTodayKey } = await import('../src/shared/constants.js');
+const { toSyncSnapshot } = await import('../src/shared/sync.js');
 
 store.init();
 tasks.validate();
@@ -63,6 +66,19 @@ check('add builds a nested tree', () => {
   assert(d.tasks.byId[a].parentId === parent, 'child should point at parent');
   assert(d.tasks.rootIds.length === 2, 'two roots expected');
   globalThis.__ids = { parent, a, b, other };
+});
+
+check('flatten exposes visible subtasks and collapse hides them', () => {
+  const { parent, a, b } = globalThis.__ids;
+  const rows = tasks.flatten();
+  const parentRow = rows.find((row) => row.id === parent);
+  const childRows = rows.filter((row) => row.id === a || row.id === b);
+  assert(parentRow?.hasChildren, 'parent row marks that it has subtasks');
+  assert(childRows.length === 2, 'both subtasks are visible');
+  assert(childRows.every((row) => row.depth === parentRow.depth + 1), 'subtasks have the next tree depth');
+  tasks.toggleCollapsed(parent);
+  assert(!tasks.flatten().some((row) => row.id === a || row.id === b), 'collapsed parent hides its subtasks');
+  tasks.toggleCollapsed(parent);
 });
 
 check('rollups sum descendants', () => {
@@ -95,6 +111,51 @@ check('cascade complete, then selective revert', () => {
   tasks.setDone(parent, false, true);
   assert(!d.tasks.byId[a].done, 'a reverts');
   assert(d.tasks.byId[b].done, 'b must survive the revert');
+});
+
+check('task completion history records completed work', () => {
+  const before = Object.values(d.stats.taskCompletionsByDay ?? {}).reduce((sum, count) => sum + count, 0);
+  const task = tasks.add({ title: 'heatmap check' });
+  tasks.setDone(task, true, false);
+  const after = Object.values(d.stats.taskCompletionsByDay ?? {}).reduce((sum, count) => sum + count, 0);
+  assert(after === before + 1, 'one completed task should add one heatmap event');
+});
+
+check('heatmap calendar uses exactly the current local month', () => {
+  const rendererSource = fs.readFileSync(path.join(process.cwd(), 'src', 'renderer', 'app.js'), 'utf8');
+  const helperStart = rendererSource.indexOf('function getCurrentMonthCalendar');
+  const helperEnd = rendererSource.indexOf('\n}\n\nfunction renderHeatmap', helperStart) + 2;
+  assert(helperStart >= 0 && helperEnd > helperStart, 'month calendar helper should be present');
+
+  const helpers = vm.runInNewContext(
+    `(() => { ${rendererSource.slice(helperStart, helperEnd)}; return { getCurrentMonthCalendar, getCurrentMonthHeatmapData }; })()`,
+    { Date, todayKey: sharedTodayKey },
+  );
+  const startHistory = {
+    [sharedTodayKey(new Date(2026, 1, 1, 12))]: 2,
+    [sharedTodayKey(new Date(2026, 1, 2, 12))]: 99,
+    [sharedTodayKey(new Date(2026, 0, 31, 12))]: 77,
+  };
+  const start = helpers.getCurrentMonthHeatmapData(startHistory, new Date(2026, 1, 1, 23, 59, 59));
+  assert(start.days.length === 28, 'February 2026 should render 28 daily cells');
+  assert(start.days[0].date.getFullYear() === 2026 && start.days[0].date.getMonth() === 1 && start.days[0].date.getDate() === 1, 'first cell should be the local first of the month');
+  assert(start.days.at(-1).date.getDate() === 28, 'last cell should remain inside the current month');
+  assert(start.total === 2 && start.max === 2, 'future and adjacent-month history must not affect totals or intensity');
+  assert(start.days.slice(1).every((day) => day.isFuture && day.count === 0), 'future cells should stay empty at the start of the month');
+
+  const endHistory = {
+    [sharedTodayKey(new Date(2026, 1, 27, 12))]: 1,
+    [sharedTodayKey(new Date(2026, 1, 28, 12))]: 3,
+    [sharedTodayKey(new Date(2026, 2, 1, 12))]: 99,
+  };
+  const end = helpers.getCurrentMonthHeatmapData(endHistory, new Date(2026, 1, 28, 23, 59, 59));
+  assert(end.days.length === 28 && end.days.at(-1).count === 3, 'month-end should include the local final day');
+  assert(end.total === 4 && end.max === 3, 'month-end totals should ignore next-month history');
+  assert(end.monthLabel === new Date(2026, 1, 1, 12).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), 'month label should match the rendered local month');
+  assert(!rendererSource.includes('function dayKey'), 'renderer should reuse the shared local day-key helper');
+  assert(!/12\s*\*\s*7/.test(rendererSource), 'heatmap should not retain the twelve-week range');
+  assert(rendererSource.includes("gridTemplateColumns = 'repeat(7"), 'month cells should use a seven-column calendar grid');
+  assert(rendererSource.includes('calendar.days.entries()'), 'rendering should iterate the current month calendar');
 });
 
 check('indent / outdent respect the tree', () => {
@@ -151,6 +212,29 @@ check('a running block with no end time is rebased, not stuck', () => {
   assert(st.endsAt !== null, 'endsAt rebased on init');
   assert(Math.abs(timer.snapshot().remainingMs - 90000) < 100, 'remaining preserved');
   timer.reset();
+});
+
+check('sync payload preserves an absolute timer anchor', () => {
+  const payload = toSyncSnapshot(
+    {
+      timer: {
+        phase: 'focus',
+        status: 'running',
+        plannedMs: 1500000,
+        remainingMs: 900000,
+        endsAt: 1786000000000,
+        startedAt: 1785999100000,
+        sessionSeq: 7,
+        nextPhase: null,
+      },
+      session: { items: [{ id: 't_1', title: 'Write sync tests', done: false }] },
+    },
+    1785999100123,
+  );
+  eq(payload.protocolVersion, 1, 'sync protocol version');
+  eq(payload.serverTime, 1785999100123, 'server timestamp');
+  eq(payload.timer.endsAt, 1786000000000, 'absolute end timestamp');
+  eq(payload.task.title, 'Write sync tests', 'current task travels with the timer');
 });
 
 check('pause and resume preserve remaining time', async () => {

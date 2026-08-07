@@ -5,3 +5,5 @@ release/
 /screen.png
 /widget*.png
 /packed*.png
+# Keep retired design mockups out of releases; product captures live in the subfolder.
+/promo/*.png

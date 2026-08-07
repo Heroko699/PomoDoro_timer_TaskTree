@@ -1,0 +1,14 @@
+{
+  "name": "Pomodoro Pocket",
+  "short_name": "Pomodoro",
+  "start_url": "/mobile/",
+  "display": "standalone",
+  "background_color": "#211a1f",
+  "theme_color": "#211a1f",
+  "icons": [{
+    "src": "/mobile/icon.svg",
+    "sizes": "any",
+    "type": "image/svg+xml",
+    "purpose": "any maskable"
+  }]
+}

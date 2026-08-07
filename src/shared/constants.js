@@ -20,6 +20,13 @@ export const STATUS = {
   DONE: 'done', // finished, awaiting explicit acknowledgement
 };
 
+/** Stable renderer-facing identifiers for the selectable visual themes. */
+export const THEME = {
+  COZY: 'cozy',
+  MONOCHROME: 'monochrome',
+  BOLD: 'bold',
+};
+
 export const PHASE_LABEL = {
   [PHASE.FOCUS]: 'Focus',
   [PHASE.SHORT]: 'Short break',
@@ -34,6 +41,7 @@ export const PHASE_MINUTES_KEY = {
 };
 
 export const DEFAULT_SETTINGS = {
+  theme: THEME.COZY,
   focusMinutes: 25,
   shortBreakMinutes: 5,
   longBreakMinutes: 15,
@@ -42,6 +50,8 @@ export const DEFAULT_SETTINGS = {
   soundEnabled: true,
   volume: 0.7,
   notificationsEnabled: true,
+  syncEnabled: false,
+  syncPort: 49321,
   alwaysOnBottom: true,
   alertBoostMs: 8000,
   pauseOnSuspend: false,
@@ -54,6 +64,8 @@ export const COMPACT_SIZE = { width: 300, height: 148 };
 export const EXPANDED_SIZE = { width: 380, height: 560 };
 
 export const MAX_DEPTH = 5;
+
+export const SYNC_DEFAULT_PORT = 49321;
 
 /** Phase accent colours, shared by CSS and the tray rasteriser. */
 export const PHASE_COLOR = {
@@ -94,7 +106,11 @@ export const DEFAULT_DATA = {
   },
   stats: {
     byDay: {},
+    taskCompletionsByDay: {},
     orphanedPomodoros: 0,
+  },
+  sync: {
+    token: '',
   },
 };
 

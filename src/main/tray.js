@@ -1,15 +1,17 @@
 /**
- * Tray icon with the remaining minutes rendered into it.
+ * A tiny pixel-art Pomodoro buddy for the system tray.
  *
  * Because the widget sits at the bottom of the z-order it is invisible while you
- * work, so the tray icon — not the window — is the thing that actually tells you how
+ * work, the tray icon is both a friendly companion and the quickest way to see how
  * much time is left. There is no canvas in the main process and nativeImage cannot
- * decode SVG, so the digits are rasterised by hand into a BGRA buffer.
+ * decode SVG, so the character and its minute badge are rasterised by hand into a
+ * 32px BGRA bitmap.
  */
 import { Menu, Tray, nativeImage } from 'electron';
 import { PHASE, PHASE_COLOR, IDLE_COLOR, PHASE_LABEL, STATUS, formatClock } from '../shared/constants.js';
 
 const SIZE = 32; // 2x representation of a 16px logical tray icon
+const PIXEL = 2; // Draw the mascot on a 16px logical grid for crisp pixel art.
 const GLYPHS = {
   0: [0b111, 0b101, 0b101, 0b101, 0b111],
   1: [0b010, 0b110, 0b010, 0b010, 0b111],
@@ -30,6 +32,16 @@ let lastKey = null;
 // Electron's Tray has no getImage(), so the current icon has to be tracked here.
 let currentImage = null;
 
+const INK = [0x3d, 0x2f, 0x3a];
+const FACE = [0xff, 0xf5, 0xe8];
+const BELLY = [0xff, 0xfb, 0xf3];
+const BLUSH = [0xf0, 0x91, 0x9a];
+const WHITE = [0xff, 0xff, 0xff];
+
+function mix(a, b, amount) {
+  return a.map((channel, index) => Math.round(channel + (b[index] - channel) * amount));
+}
+
 function put(buf, x, y, [r, g, b], a = 255) {
   if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
   const i = (y * SIZE + x) * 4;
@@ -37,6 +49,48 @@ function put(buf, x, y, [r, g, b], a = 255) {
   buf[i + 1] = g;
   buf[i + 2] = r;
   buf[i + 3] = a;
+}
+
+function rect(buf, x, y, width, height, color, a = 255) {
+  for (let row = y; row < y + height; row += 1) {
+    for (let column = x; column < x + width; column += 1) {
+      put(buf, column, row, color, a);
+    }
+  }
+}
+
+function logicalRect(buf, x, y, width, height, color, a = 255) {
+  rect(buf, x * PIXEL, y * PIXEL, width * PIXEL, height * PIXEL, color, a);
+}
+
+function logicalCell(buf, x, y, color, a = 255) {
+  logicalRect(buf, x, y, 1, 1, color, a);
+}
+
+function roundedRect(buf, x, y, width, height, radius, color) {
+  const right = x + width - 1;
+  const bottom = y + height - 1;
+  for (let row = y; row <= bottom; row += 1) {
+    for (let column = x; column <= right; column += 1) {
+      const dx = Math.min(column - x, right - column);
+      const dy = Math.min(row - y, bottom - row);
+      if (dx < radius && dy < radius) {
+        const cornerX = radius - dx;
+        const cornerY = radius - dy;
+        if (cornerX * cornerX + cornerY * cornerY > radius * radius) continue;
+      }
+      put(buf, column, row, color);
+    }
+  }
+}
+
+function pixelShape(buf, rows, ox, oy, color) {
+  for (let row = 0; row < rows.length; row += 1) {
+    for (let column = 0; column < rows[row].length; column += 1) {
+      if (rows[row][column] !== '#') continue;
+      logicalCell(buf, ox + column, oy + row, color);
+    }
+  }
 }
 
 function drawGlyph(buf, digit, ox, oy, scale, color) {
@@ -54,44 +108,115 @@ function drawGlyph(buf, digit, ox, oy, scale, color) {
   }
 }
 
+function drawMinuteBadge(buf, minutes, badgeColor) {
+  const text = String(Math.max(0, Math.min(99, Math.round(minutes ?? 0))));
+  const scale = 2;
+  const gap = 1;
+  const glyphWidth = 3 * scale;
+  const totalWidth = text.length * glyphWidth + (text.length - 1) * gap;
+  const badgeWidth = Math.max(12, totalWidth + 4);
+  const badgeX = SIZE - badgeWidth - 1;
+  const badgeY = 1;
+
+  // The dark rim makes the digits survive both the coloured tile and Windows'
+  // small tray scaling. The buddy's little bubble intentionally overlaps its ear.
+  roundedRect(buf, badgeX - 1, badgeY - 1, badgeWidth + 2, 15, 4, INK);
+  roundedRect(buf, badgeX, badgeY, badgeWidth, 13, 3, badgeColor);
+
+  let ox = badgeX + Math.round((badgeWidth - totalWidth) / 2);
+  const oy = badgeY + 2;
+  for (const ch of text) {
+    drawGlyph(buf, Number(ch), ox, oy, scale, WHITE);
+    ox += glyphWidth + gap;
+  }
+}
+
+function drawPauseMark(buf) {
+  // Keep the original bottom-right pause cue, now sitting on top of the buddy's
+  // coloured tile so it remains visible even when the minute bubble is present.
+  logicalRect(buf, 12, 12, 1, 3, WHITE);
+  logicalRect(buf, 14, 12, 1, 3, WHITE);
+}
+
+function drawDoneMark(buf) {
+  // A tiny check-and-sparkle cue makes a completed block feel celebratory rather
+  // than merely stopped. It also gives DONE a visual state distinct from PAUSED.
+  logicalCell(buf, 12, 13, WHITE);
+  logicalCell(buf, 13, 14, WHITE);
+  logicalCell(buf, 14, 13, WHITE);
+  logicalCell(buf, 14, 12, WHITE);
+  logicalCell(buf, 15, 11, WHITE);
+  logicalCell(buf, 2, 2, WHITE);
+  logicalCell(buf, 2, 4, WHITE);
+  logicalRect(buf, 1, 3, 3, 1, WHITE);
+}
+
 function renderIcon({ phase, status, minutes }) {
   const buf = Buffer.alloc(SIZE * SIZE * 4);
-  const bg = status === STATUS.IDLE || status === STATUS.PAUSED ? IDLE_COLOR : PHASE_COLOR[phase] ?? IDLE_COLOR;
-  const inset = 1;
-  const radius = 6;
-  for (let y = inset; y < SIZE - inset; y += 1) {
-    for (let x = inset; x < SIZE - inset; x += 1) {
-      // Crude rounded corners: at 16px on screen the lack of anti-aliasing is invisible.
-      const dx = Math.min(x - inset, SIZE - 1 - inset - x);
-      const dy = Math.min(y - inset, SIZE - 1 - inset - y);
-      if (dx < radius && dy < radius) {
-        const ddx = radius - dx;
-        const ddy = radius - dy;
-        if (ddx * ddx + ddy * ddy > radius * radius) continue;
-      }
-      put(buf, x, y, bg);
-    }
-  }
+  // Preserve the established status/phase palette: idle and paused are neutral,
+  // while running and done retain the focus/short-break/long-break accent.
+  const accent = status === STATUS.IDLE || status === STATUS.PAUSED ? IDLE_COLOR : PHASE_COLOR[phase] ?? IDLE_COLOR;
+  const accentDark = mix(accent, INK, 0.45);
+  const accentLight = mix(accent, WHITE, 0.33);
+  const body = mix(accent, WHITE, 0.58);
 
-  const white = [0xff, 0xff, 0xff];
-  const text = String(Math.max(0, Math.min(99, minutes)));
-  const scale = 3;
-  const gw = 3 * scale;
-  const gap = 2;
-  const totalW = text.length * gw + (text.length - 1) * gap;
-  let ox = Math.round((SIZE - totalW) / 2);
-  const oy = Math.round((SIZE - 5 * scale) / 2);
-  for (const ch of text) {
-    drawGlyph(buf, Number(ch), ox, oy, scale, white);
-    ox += gw + gap;
-  }
+  // A softly rounded coloured tile keeps the icon legible against light and dark
+  // Windows trays, while the mascot itself supplies the cute, clickable presence.
+  roundedRect(buf, 1, 1, SIZE - 2, SIZE - 2, 6, accentDark);
+  roundedRect(buf, 2, 2, SIZE - 4, SIZE - 4, 5, accent);
+  logicalCell(buf, 1, 1, accentLight);
 
-  if (status === STATUS.PAUSED) {
-    // Two pause bars in the bottom-right corner.
-    for (let y = SIZE - 9; y < SIZE - 3; y += 1) {
-      for (const x of [SIZE - 9, SIZE - 8, SIZE - 6, SIZE - 5]) put(buf, x, y, white);
-    }
-  }
+  // Seated body and paws.
+  pixelShape(buf, [
+    '...####...',
+    '..######..',
+    '.########.',
+    '.########.',
+    '.########.',
+    '..######..',
+    '.##..##...',
+  ], 1, 8, INK);
+  logicalRect(buf, 3, 9, 6, 4, body);
+  logicalRect(buf, 2, 10, 8, 2, body);
+  logicalRect(buf, 3, 13, 6, 1, BELLY);
+  logicalRect(buf, 2, 14, 2, 1, FACE);
+  logicalRect(buf, 7, 14, 2, 1, FACE);
+
+  // Round-eared head with a warm cream face and a phase-coloured collar.
+  pixelShape(buf, [
+    '...##...##',
+    '..###.###.',
+    '.########.',
+    '##########',
+    '##########',
+    '##########',
+    '##########',
+    '.########.',
+    '..######..',
+  ], 1, 1, INK);
+  logicalCell(buf, 4, 2, accentLight);
+  logicalCell(buf, 8, 2, accentLight);
+  logicalRect(buf, 3, 4, 6, 4, FACE);
+  logicalRect(buf, 4, 3, 4, 1, FACE);
+  logicalRect(buf, 4, 8, 4, 1, FACE);
+  logicalRect(buf, 4, 9, 4, 1, accent);
+  logicalCell(buf, 5, 6, INK);
+  logicalCell(buf, 8, 6, INK);
+  logicalCell(buf, 4, 7, BLUSH);
+  logicalCell(buf, 9, 7, BLUSH);
+  logicalCell(buf, 6, 8, INK);
+  logicalCell(buf, 7, 8, INK);
+
+  // A small tail peeks out on the buddy's right side.
+  logicalCell(buf, 10, 10, INK);
+  logicalCell(buf, 11, 11, INK);
+  logicalCell(buf, 10, 12, INK);
+  logicalCell(buf, 10, 10, body);
+  logicalCell(buf, 11, 11, body);
+
+  drawMinuteBadge(buf, minutes, INK);
+  if (status === STATUS.PAUSED) drawPauseMark(buf);
+  if (status === STATUS.DONE) drawDoneMark(buf);
 
   return nativeImage.createFromBitmap(buf, { width: SIZE, height: SIZE, scaleFactor: 2 });
 }
@@ -107,7 +232,12 @@ function iconFor(key, spec) {
 
 export function create(h) {
   handlers = h;
-  currentImage = renderIcon({ phase: PHASE.FOCUS, status: STATUS.IDLE, minutes: 25 });
+  lastKey = null;
+  currentImage = iconFor(`${PHASE.FOCUS}:${STATUS.IDLE}:25`, {
+    phase: PHASE.FOCUS,
+    status: STATUS.IDLE,
+    minutes: 25,
+  });
   tray = new Tray(currentImage);
   tray.setToolTip('Pomodoro Widget');
   tray.on('click', () => handlers.onShow?.());
