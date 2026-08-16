@@ -162,6 +162,7 @@ export function remove(id) {
   const node = t.byId[id];
   if (!node) return;
   const ids = [id, ...descendantIds(id)];
+  const removedIds = new Set(ids);
   const removed = {};
   let orphaned = 0;
   for (const rid of ids) {
@@ -172,6 +173,27 @@ export function remove(id) {
     }
   }
   detach(id);
+
+  // A healthy tree has exactly one reference to every node, but older/corrupt
+  // data can leave a deleted node in both a parent's childIds and rootIds (or
+  // duplicated in either list). Scrub every surviving container so the deleted
+  // subtree cannot remain reachable while it is in the undo buffer. Keep the
+  // removed nodes' own childIds intact so undo can restore the subtree exactly.
+  let rootsChanged = false;
+  for (let i = t.rootIds.length - 1; i >= 0; i -= 1) {
+    if (removedIds.has(t.rootIds[i])) {
+      t.rootIds.splice(i, 1);
+      rootsChanged = true;
+    }
+  }
+  if (rootsChanged) resequence(null);
+  for (const survivor of Object.values(t.byId)) {
+    if (removedIds.has(survivor.id) || !Array.isArray(survivor.childIds)) continue;
+    const originalLength = survivor.childIds.length;
+    survivor.childIds = survivor.childIds.filter((childId) => !removedIds.has(childId));
+    if (survivor.childIds.length !== originalLength) resequence(survivor.id);
+  }
+
   state.stats.orphanedPomodoros += orphaned;
   const wasSelected = state.session.selectedTaskIds.filter((s) => ids.includes(s));
   state.session.selectedTaskIds = state.session.selectedTaskIds.filter((s) => !ids.includes(s));
@@ -218,7 +240,11 @@ export function undoDelete() {
   Object.assign(t.byId, lastDeleted.nodes);
   const list = lastDeleted.parentId ? t.byId[lastDeleted.parentId]?.childIds : t.rootIds;
   if (list) {
-    list.splice(Math.min(lastDeleted.order, list.length), 0, lastDeleted.rootId);
+    // A stale reference may have survived an interrupted delete or a malformed
+    // file. Never insert a second root/child reference while undoing.
+    if (!list.includes(lastDeleted.rootId)) {
+      list.splice(Math.min(lastDeleted.order, list.length), 0, lastDeleted.rootId);
+    }
     resequence(lastDeleted.parentId);
   }
   state.stats.orphanedPomodoros = Math.max(0, state.stats.orphanedPomodoros - lastDeleted.orphaned);
@@ -349,7 +375,12 @@ export function flatten({ hideCompleted = false } = {}) {
   const walk = (id, depth) => {
     const node = t.byId[id];
     if (!node || node.archived) return;
-    if (hideCompleted && node.done) return;
+    if (hideCompleted && node.done) {
+      // A completed parent may still contain open work when cascade completion
+      // is disabled. Promote visible descendants instead of hiding them too.
+      if (!node.collapsed) for (const cid of node.childIds) walk(cid, depth);
+      return;
+    }
     const roll = totals.get(id) ?? { pomodoros: 0, estimate: 0, done: 0, count: 0 };
     out.push({
       id: node.id,
@@ -407,11 +438,15 @@ export function validate() {
     }
   }
 
-  // Break parent cycles.
+  // Break parent cycles and cap hostile/deep persisted chains. Walking only up
+  // to MAX_DEPTH keeps validation O(node count * MAX_DEPTH) even for malformed
+  // files that contain tens of thousands of linked nodes.
   for (const id of Object.keys(t.byId)) {
     const seen = new Set([id]);
+    const start = t.byId[id];
     let cur = t.byId[id];
-    while (cur?.parentId) {
+    let depth = 0;
+    while (cur?.parentId && depth < MAX_DEPTH) {
       if (seen.has(cur.parentId)) {
         cur.parentId = null;
         fixes.push(`broke cycle at ${cur.id}`);
@@ -419,6 +454,11 @@ export function validate() {
       }
       seen.add(cur.parentId);
       cur = t.byId[cur.parentId];
+      depth += 1;
+    }
+    if (start?.parentId && depth >= MAX_DEPTH) {
+      start.parentId = null;
+      fixes.push(`re-rooted deep node ${id}`);
     }
   }
 

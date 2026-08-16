@@ -1,4 +1,5 @@
 import { PHASE, STATUS, PHASE_MINUTES_KEY, todayKey } from '../shared/constants.js';
+import { app } from 'electron';
 import * as store from './store.js';
 import * as tasks from './tasks.js';
 
@@ -21,7 +22,7 @@ function settings() {
 
 function phaseMs(phase) {
   const minutes = Number(settings()[PHASE_MINUTES_KEY[phase]]) || 1;
-  const unit = process.env.POMO_FAST === '1' ? 1000 : 60000;
+  const unit = !app.isPackaged && process.env.POMO_FAST === '1' ? 1000 : 60000;
   return Math.max(1, minutes) * unit;
 }
 
@@ -42,7 +43,9 @@ export function init(handlers) {
   listeners = { ...listeners, ...handlers };
   const st = t();
   // A session that was running when the app closed is resumed from its absolute end
-  // time; if it already elapsed, treat it as paused at zero awaiting acknowledgement.
+  // time. If it elapsed while the app was away, complete it here so the persisted
+  // block is credited exactly once (and auto-advance/onComplete keep their normal
+  // semantics) instead of stranding the user on a paused zero-second timer.
   if (st.status === STATUS.RUNNING) {
     if (!st.endsAt) {
       // Running with no end time cannot tick and would stick forever. Rebase from the
@@ -51,9 +54,7 @@ export function init(handlers) {
     }
     const remaining = st.endsAt - Date.now();
     if (remaining <= 0) {
-      st.status = STATUS.PAUSED;
-      st.remainingMs = 0;
-      st.endsAt = null;
+      complete({ credited: true });
     } else {
       setMonoTarget(remaining);
     }

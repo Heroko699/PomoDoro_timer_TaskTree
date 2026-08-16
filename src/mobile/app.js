@@ -16,6 +16,7 @@ const el = {
   fill: $('#timer-fill'),
   sessionCount: $('#session-count'),
   disconnect: $('#disconnect'),
+  forgetPairing: $('#forget-pairing'),
 };
 
 const PHASE_LABEL = { focus: 'Focus', short: 'Short break', long: 'Long break' };
@@ -68,7 +69,10 @@ function showError(message) {
 }
 
 async function fetchSnapshot(address, token) {
-  const response = await fetch(`${address}/v1/snapshot?token=${encodeURIComponent(token)}`, { cache: 'no-store' });
+  const response = await fetch(`${address}/v1/snapshot`, {
+    cache: 'no-store',
+    headers: { Authorization: `Bearer ${token}` },
+  });
   if (response.status === 401) throw new Error('That pairing token was rejected.');
   if (!response.ok) throw new Error(`Desktop bridge returned ${response.status}.`);
   return response.json();
@@ -109,6 +113,7 @@ async function connect(event) {
     el.timerCard.hidden = false;
     setConnection(true);
     render();
+    el.timerCard.focus();
     memory.source = new EventSource(`${address}/v1/events?token=${encodeURIComponent(token)}`);
     memory.source.addEventListener('snapshot', (message) => {
       try {
@@ -137,10 +142,21 @@ function disconnect() {
   el.timerCard.hidden = true;
   el.connectCard.hidden = false;
   setConnection(false);
+  el.address.focus();
+}
+
+function forgetPairing() {
+  disconnect();
+  localStorage.removeItem('pomo-mobile-address');
+  localStorage.removeItem('pomo-mobile-token');
+  el.address.value = location.origin !== 'null' ? location.origin : '';
+  el.token.value = '';
+  showError('Saved pairing details removed from this device.');
 }
 
 el.connectForm.addEventListener('submit', connect);
 el.disconnect.addEventListener('click', disconnect);
+el.forgetPairing.addEventListener('click', forgetPairing);
 
 const savedAddress = localStorage.getItem('pomo-mobile-address') || (location.origin !== 'null' ? location.origin : '');
 const savedToken = localStorage.getItem('pomo-mobile-token') || new URLSearchParams(location.search).get('token') || '';

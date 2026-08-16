@@ -1,6 +1,7 @@
 export const SYNC_PROTOCOL_VERSION = 1;
 
 function finiteOrNull(value) {
+  if (value == null || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }

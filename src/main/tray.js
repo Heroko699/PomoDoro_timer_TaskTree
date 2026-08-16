@@ -29,6 +29,7 @@ const iconCache = new Map();
 let tray = null;
 let handlers = {};
 let lastKey = null;
+let lastSessionTitle = null;
 // Electron's Tray has no getImage(), so the current icon has to be tracked here.
 let currentImage = null;
 
@@ -233,6 +234,7 @@ function iconFor(key, spec) {
 export function create(h) {
   handlers = h;
   lastKey = null;
+  lastSessionTitle = null;
   currentImage = iconFor(`${PHASE.FOCUS}:${STATUS.IDLE}:25`, {
     phase: PHASE.FOCUS,
     status: STATUS.IDLE,
@@ -249,10 +251,15 @@ export function update(state, sessionTitle) {
   if (!tray) return;
   const minutes = Math.ceil(state.remainingMs / 60000);
   const key = `${state.phase}:${state.status}:${minutes}`;
-  if (key === lastKey) return;
-  lastKey = key;
-  currentImage = iconFor(key, { phase: state.phase, status: state.status, minutes });
-  tray.setImage(currentImage);
+  const iconChanged = key !== lastKey;
+  if (iconChanged) {
+    lastKey = key;
+    currentImage = iconFor(key, { phase: state.phase, status: state.status, minutes });
+    tray.setImage(currentImage);
+  }
+  if (!iconChanged && sessionTitle === lastSessionTitle) return;
+
+  lastSessionTitle = sessionTitle;
   const label = PHASE_LABEL[state.phase] ?? 'Focus';
   const status =
     state.status === STATUS.DONE
@@ -330,4 +337,6 @@ export function balloon({ title, content }) {
 export function destroy() {
   tray?.destroy();
   tray = null;
+  lastKey = null;
+  lastSessionTitle = null;
 }

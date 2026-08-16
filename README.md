@@ -1,24 +1,28 @@
 # Pomodoro Widget
 
-A cozy Windows desktop Pomodoro timer with 25-minute focus blocks, 5-minute
-breaks, a nested task tree, and a month-scoped completion heatmap. The widget
-can stay behind other windows while its tray icon carries the countdown.
+A cozy, local-first Windows Pomodoro timer with focus/break automation, a nested
+task tree, editable Pomodoro estimates, and a month-scoped completion heatmap.
+The widget can stay behind other windows while its tray icon carries the
+countdown and current focus task.
 
-The interface includes Cozy, Monochrome, and Bold themes, keyboard-friendly
-task nesting, animated timer feedback, and an optional token-protected local
-phone companion that works from any modern mobile browser.
+The interface includes Cozy, Monochrome, and Bold themes, keyboard-first timer
+controls, animated feedback, restart-safe sessions, and an optional
+token-protected local phone companion that works from any modern mobile browser.
 
 ## Commands
 
 ```powershell
 npm install
 npm run gen:assets     # regenerate icon.png / icon.ico / chime.wav
-npm test               # 23 logic and integration checks
+npm test               # 34 logic and integration checks
 npm start              # build the renderer and run the app
 npm run dev            # Vite dev server + Electron with hot renderer reload
 npm run pack           # create release/win-unpacked/Pomodoro Widget.exe
 npm run pack:portable  # create a shareable portable Windows .exe
 ```
+
+Development requires Node.js 22.12 or newer. Use `npm ci` for a lockfile-exact
+install when validating or packaging a release.
 
 `POMO_FAST=1` reinterprets every duration in seconds instead of minutes, which
 makes timer transitions testable in under a minute. It is ignored in packaged
@@ -86,10 +90,11 @@ src/
 ## Phone companion
 
 Settings → *Phone sync* enables a token-protected LAN bridge on port `49321` by
-default. The desktop displays a local address, a browser URL, and a pairing
-token. Open the browser URL on a phone connected to the same private Wi-Fi and
-enter the token. The companion is read-only and keeps its countdown anchored to
-the desktop's absolute timer end time.
+default; the port is editable and changing it restarts the bridge. The desktop
+displays a local address, a browser URL, and a pairing token. Open the browser
+URL on a phone connected to the same private Wi-Fi and enter the token. The
+companion is read-only, keeps its countdown anchored to the desktop's absolute
+timer end time, and can forget its saved pairing details from the connected view.
 
 The bridge is off by default, has no cloud endpoint, and does not require an
 account. Protocol details and troubleshooting are in
@@ -109,13 +114,18 @@ account. Protocol details and troubleshooting are in
 ## Data and auto-start
 
 Data is stored at `%APPDATA%\pomodoro-widget\pomodoro.json`, written atomically
-with a backup. Corrupt state is preserved as a timestamped recovery file.
+with a rolling previous-generation backup. Corrupt state is preserved as a
+timestamped recovery file, and malformed settings/timer values are normalized
+before startup.
 
 Settings → *Start on login* is available in packaged builds. A shortcut can also
 be placed in `shell:startup`.
 
-## Not built yet
+## Keyboard workflow
 
-Auto-advance exists internally as a setting key but is not exposed in the UI.
-Drag-and-drop tree reordering and a global summon hotkey are also outside the
-current release; keyboard shortcuts are shown in the expanded task view.
+Outside text fields: `Space` starts or pauses, `R` resets, `S` skips, `E`
+expands/collapses, and `/` opens the task entry. In a task title, `Alt+Right` /
+`Alt+Left` nests or unnests and `Alt+Up` / `Alt+Down` reorders. Settings can
+auto-start the next phase and pause a running block when the PC sleeps.
+
+Drag-and-drop tree reordering and a global summon hotkey are not included yet.

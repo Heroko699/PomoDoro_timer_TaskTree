@@ -1,11 +1,14 @@
 {
   "name": "pomodoro-widget",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "author": "Pomodoro Widget",
-  "description": "Minimal always-on-bottom Pomodoro widget with a nested task list.",
+  "description": "Local-first Windows Pomodoro widget with a nested task tree and focus progress.",
   "type": "module",
   "main": "src/main/main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "test": "node --import ./scripts/test/register.mjs scripts/smoke.mjs",
@@ -21,7 +24,7 @@
   "devDependencies": {
     "concurrently": "^9.1.2",
     "cross-env": "^10.0.0",
-    "electron": "^38.0.0",
+    "electron": "^43.4.0",
     "electron-builder": "^26.0.12",
     "vite": "^7.0.0",
     "wait-on": "^8.0.2"
