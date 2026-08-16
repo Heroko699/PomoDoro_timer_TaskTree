@@ -9,14 +9,11 @@ export function focusNode(id, caretAtEnd = true) {
 
 function badgeText(node) {
   const parts = [];
-  if (node.hasChildren) {
-    parts.push(`${node.ownPomodoros} (${node.totalPomodoros})`);
-  } else if (node.totalPomodoros) {
-    parts.push(String(node.totalPomodoros));
-  }
-  if (node.totalEstimate) parts.push(`/${node.totalEstimate}`);
-  if (node.hasChildren && node.childCount) parts.push(`· ${node.childDone}/${node.childCount}`);
-  return parts.join(' ');
+  const pomodoros = Number(node.totalPomodoros) || 0;
+  const estimate = Number(node.totalEstimate) || 0;
+  parts.push(estimate ? `${pomodoros} of ${estimate} pomodoros` : `${pomodoros} pomodoros`);
+  if (node.hasChildren && node.childCount) parts.push(`${node.childDone} of ${node.childCount} subtasks done`);
+  return parts.join(' · ');
 }
 
 function taskName(title) {
@@ -42,6 +39,7 @@ function badgeLabel(node) {
   if (node.hasChildren && node.childCount) {
     parts.push(`${node.childDone} of ${node.childCount} subtasks complete`);
   }
+  if (!parts.length) parts.push('0 pomodoros');
   return parts.join('; ');
 }
 
@@ -111,8 +109,10 @@ function buildNode(node, selected) {
   title.addEventListener('keydown', (e) => onTitleKey(e, node, title));
   row.append(title);
 
-  const badge = document.createElement('span');
+  const badge = document.createElement('button');
   badge.className = 'badge';
+  badge.type = 'button';
+  badge.dataset.action = 'edit-estimate';
   badge.dataset.role = 'pomodoro-summary';
   badge.dataset.ownPomodoros = String(Number(node.ownPomodoros) || 0);
   badge.dataset.totalPomodoros = String(Number(node.totalPomodoros) || 0);
@@ -122,9 +122,9 @@ function buildNode(node, selected) {
   const badgeValue = badgeText(node);
   const badgeDescription = badgeLabel(node);
   badge.textContent = badgeValue;
-  badge.title = 'Pomodoros: own (including subtasks)';
-  if (badgeDescription) badge.setAttribute('aria-label', badgeDescription);
-  else badge.setAttribute('aria-hidden', 'true');
+  badge.title = `Edit estimate · ${badgeDescription}`;
+  badge.setAttribute('aria-label', `${badgeDescription}. Edit estimate.`);
+  badge.addEventListener('click', () => beginEstimateEdit(row, badge, node, name));
   row.append(badge);
 
   const sess = document.createElement('button');
@@ -161,13 +161,7 @@ function buildNode(node, selected) {
 }
 
 function onTitleKey(e, node, input) {
-  if (e.key === 'Tab') {
-    e.preventDefault();
-    if (input.value !== node.title) send('TASK_RENAME', { id: node.id, title: input.value });
-    focusNode(node.id);
-    send(e.shiftKey ? 'TASK_OUTDENT' : 'TASK_INDENT', { id: node.id });
-    return;
-  }
+  if (e.repeat) return;
   if (e.key === 'Enter') {
     e.preventDefault();
     if (input.value !== node.title) send('TASK_RENAME', { id: node.id, title: input.value });
@@ -177,6 +171,13 @@ function onTitleKey(e, node, input) {
   if (e.key === 'Escape') {
     input.value = node.title;
     input.blur();
+    return;
+  }
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    if (input.value !== node.title) send('TASK_RENAME', { id: node.id, title: input.value });
+    focusNode(node.id);
+    send(e.key === 'ArrowRight' ? 'TASK_INDENT' : 'TASK_OUTDENT', { id: node.id });
     return;
   }
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -198,14 +199,19 @@ export function render(container, nodes, selectedIds, focusId = null) {
   container.replaceChildren();
   if (!nodes.length) {
     const empty = document.createElement('p');
-    empty.id = 'tree-hint';
+    empty.id = 'tree-empty-hint';
     empty.dataset.state = 'empty';
     empty.setAttribute('role', 'status');
     empty.textContent = 'No tasks yet. Add one below, then click ◯ to put it in this session.';
     container.append(empty);
     return;
   }
-  for (const node of nodes) container.append(buildNode(node, selected));
+  for (const [index, node] of nodes.entries()) {
+    const row = buildNode(node, selected);
+    row.setAttribute('aria-setsize', String(nodes.length));
+    row.setAttribute('aria-posinset', String(index + 1));
+    container.append(row);
+  }
 
   container.scrollTop = scroll;
   const target = focusAfterRender?.id ?? focusId ?? activeId;
@@ -222,4 +228,51 @@ export function render(container, nodes, selectedIds, focusId = null) {
     }
   }
   focusAfterRender = null;
+}
+
+function beginEstimateEdit(row, badge, node, name) {
+  if (row.classList.contains('editing-estimate')) return;
+
+  row.classList.add('editing-estimate');
+  badge.hidden = true;
+
+  const input = document.createElement('input');
+  input.className = 'estimate-editor';
+  input.type = 'number';
+  input.min = '0';
+  input.max = '99';
+  input.step = '1';
+  input.value = String(Math.max(0, Math.min(99, Number(node.estimate) || 0)));
+  input.title = `Estimated pomodoros for ${name}`;
+  input.setAttribute('aria-label', `Estimated pomodoros for ${name}`);
+  input.dataset.action = 'estimate';
+  input.setAttribute('aria-valuemin', '0');
+  input.setAttribute('aria-valuemax', '99');
+
+  const finish = (commit) => {
+    if (!input.isConnected) return;
+    if (commit) {
+      const value = Math.max(0, Math.min(99, Math.floor(Number(input.value) || 0)));
+      send('TASK_ESTIMATE', { id: node.id, value });
+    }
+    input.remove();
+    row.classList.remove('editing-estimate');
+    badge.hidden = false;
+  };
+
+  input.addEventListener('change', () => finish(true));
+  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finish(true);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+
+  row.insertBefore(input, badge);
+  input.focus();
+  input.select();
 }

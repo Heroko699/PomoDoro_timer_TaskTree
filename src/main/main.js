@@ -1,7 +1,8 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, powerMonitor, screen, shell } from 'electron';
 import { CH, todayKey } from '../shared/constants.js';
+import { isAllowedNavigation, resolveDevServerUrl, sanitizeSetting } from '../shared/settings.js';
 import * as store from './store.js';
 import * as tasks from './tasks.js';
 import * as timer from './timer.js';
@@ -20,6 +21,7 @@ const MARGIN = 24;
 let win = null;
 let isQuitting = false;
 let boundsTimer = null;
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write']);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -95,9 +97,25 @@ function createWindow() {
     },
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  const packagedPath = path.join(__dirname, '../../dist/renderer/index.html');
+  const packagedUrl = pathToFileURL(packagedPath).toString();
+  const devUrl = app.isPackaged ? null : resolveDevServerUrl(process.env.VITE_DEV_SERVER_URL);
+  hardenWebContents(win.webContents, { devUrl, packagedUrl });
+
   if (devUrl) win.loadURL(devUrl);
-  else win.loadFile(path.join(__dirname, '../../dist/renderer/index.html'));
+  else win.loadFile(packagedPath);
+
+  // A manual reload or renderer recovery must receive a fresh snapshot even if
+  // the timer is idle and therefore not producing ticks.
+  win.webContents.on('did-finish-load', () => pushState());
+  win.webContents.on('render-process-gone', (_event, details) => {
+    console.error(`[renderer] process gone: ${details.reason}`);
+    if (!isQuitting && details.reason !== 'clean-exit') {
+      setTimeout(() => {
+        if (win && !win.isDestroyed()) win.reload();
+      }, 500);
+    }
+  });
 
   win.once('ready-to-show', () => {
     win.setBounds(bounds);
@@ -123,6 +141,22 @@ function createWindow() {
   });
 
   return win;
+}
+
+/** Deny popups, remote/local-file navigation, webviews, and unnecessary permissions. */
+function hardenWebContents(contents, { devUrl, packagedUrl }) {
+  const blockUnlessTrusted = (event, targetUrl) => {
+    if (!isAllowedNavigation(targetUrl, devUrl, packagedUrl)) event.preventDefault();
+  };
+
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', blockUnlessTrusted);
+  contents.on('will-redirect', blockUnlessTrusted);
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(ALLOWED_PERMISSIONS.has(permission));
+  });
+  contents.session.setPermissionCheckHandler((_webContents, permission) => ALLOWED_PERMISSIONS.has(permission));
 }
 
 function persistBounds() {
@@ -197,7 +231,11 @@ function buildSnapshot(focusTaskId = null) {
 function pushState(focusTaskId = null) {
   if (!win || win.isDestroyed()) return;
   const snap = buildSnapshot(focusTaskId);
-  win.webContents.send(CH.STATE, snap);
+  try {
+    if (!win.webContents.isDestroyed()) win.webContents.send(CH.STATE, snap);
+  } catch (error) {
+    console.warn('[renderer] state push failed:', error.message);
+  }
   tray.update(snap.timer, sessionSummary());
   sync.publish(snap);
 }
@@ -229,12 +267,15 @@ const COMMANDS = {
   SESSION_CLEAR: () => tasks.clearSession(),
 
   SETTINGS_SET: ({ key, value }) => {
-    const s = data().settings;
-    if (!(key in s)) return;
-    s[key] = value;
-    if (key === 'alwaysOnBottom') zorder.setEnabled(value);
-    if (key === 'launchAtLogin') applyLaunchAtLogin(value);
-    if (key === 'syncEnabled') sync.setEnabled(value);
+    const next = sanitizeSetting(key, value);
+    if (next === undefined) return;
+    data().settings[key] = next;
+    if (key === 'alwaysOnBottom') zorder.setEnabled(next);
+    if (key === 'launchAtLogin') applyLaunchAtLogin(next);
+    if (key === 'syncEnabled') sync.setEnabled(next);
+    if (key === 'syncPort' && data().settings.syncEnabled) {
+      sync.restart().catch((error) => console.warn('[sync] restart failed:', error.message));
+    }
     timer.applySettings();
   },
 };
@@ -255,14 +296,6 @@ function start() {
   store.init();
   tasks.validate();
   sync.init({ onInfoChanged: () => pushState() });
-
-  timer.init({
-    onTick: () => pushState(),
-    onComplete: (payload) => {
-      notify.sessionEnded(payload);
-      pushState();
-    },
-  });
 
   createWindow();
 
@@ -285,13 +318,33 @@ function start() {
 
   notify.init({
     raise: (opts) => zorder.raise(opts),
-    sendAlert: (payload) => win?.webContents.send(CH.ALERT, payload),
+    sendAlert: (payload) => {
+      try {
+        if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+          win.webContents.send(CH.ALERT, payload);
+        }
+      } catch (error) {
+        console.warn('[renderer] alert push failed:', error.message);
+      }
+    },
     flashTray: () => tray.flash(),
     bringForward,
     balloon: ({ title, content }) => tray.balloon({ title, content }),
   });
 
-  ipcMain.on(CH.CMD, (_e, msg) => {
+  // Initialize after tray + notification dependencies so an elapsed block found
+  // during startup can alert and refresh immediately instead of dropping the event.
+  timer.init({
+    onTick: () => pushState(),
+    onComplete: (payload) => {
+      notify.sessionEnded(payload);
+      pushState();
+    },
+  });
+
+  ipcMain.on(CH.CMD, (event, msg) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+    if (event.senderFrame && event.senderFrame !== win.webContents.mainFrame) return;
     const fn = COMMANDS[msg?.type];
     if (!fn) return;
     let result = null;

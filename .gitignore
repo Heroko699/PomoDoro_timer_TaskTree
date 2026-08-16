@@ -2,6 +2,13 @@ node_modules/
 dist/
 release/
 *.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+.secrets/
 /screen.png
 /widget*.png
 /packed*.png

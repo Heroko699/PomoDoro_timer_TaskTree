@@ -224,9 +224,9 @@ button.icon {
 }
 
 #titlebar button.icon {
-  width: 23px;
-  height: 21px;
-  flex-basis: 23px;
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
   border-radius: 8px;
 }
 
@@ -1208,9 +1208,9 @@ body[data-theme='bold'] .heatmap-cell {
 
 .node .twist {
   display: grid;
-  width: 17px;
+  width: 24px;
   height: 24px;
-  flex: 0 0 17px;
+  flex: 0 0 24px;
   place-items: center;
   color: var(--subtle);
   font-size: 9px;
@@ -1229,9 +1229,9 @@ body[data-theme='bold'] .heatmap-cell {
 
 .node .check {
   display: grid;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
   place-items: center;
   border: 1.5px solid #755760;
   border-radius: 50%;
@@ -1261,9 +1261,11 @@ body[data-theme='bold'] .heatmap-cell {
 }
 
 .node .sess {
-  width: 10px;
-  height: 10px;
-  flex: 0 0 10px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
   margin-right: 1px;
   border: 1.5px solid transparent;
   border-radius: 50%;
@@ -1273,6 +1275,16 @@ body[data-theme='bold'] .heatmap-cell {
     border-color 0.18s ease,
     box-shadow 0.18s ease,
     transform 0.18s var(--ease-out);
+}
+
+.node .sess::after {
+  width: 10px;
+  height: 10px;
+  content: "";
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s var(--ease-out);
 }
 
 .node:hover .sess,
@@ -1286,18 +1298,31 @@ body[data-theme='bold'] .heatmap-cell {
   transform: scale(1.12);
 }
 
+.node .sess:hover::after,
+.node:focus-within .sess::after {
+  opacity: 0.55;
+}
+
 .node .sess.on,
 .node:hover .sess.on,
 .node:focus-within .sess.on {
   border-color: var(--accent);
-  background: var(--accent);
+  background: transparent;
   box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 34%, transparent);
 }
 
+.node .sess.on::after,
+.node:hover .sess.on::after,
+.node:focus-within .sess.on::after {
+  background: var(--accent);
+  opacity: 1;
+  transform: scale(1.05);
+}
+
 .node .add-child {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
   border: 1px solid transparent;
   border-radius: 7px;
   color: transparent;
@@ -1344,16 +1369,57 @@ body[data-theme='bold'] .heatmap-cell {
 }
 
 .node .badge {
+  max-width: 122px;
+  min-height: 24px;
+  overflow: hidden;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
   flex: 0 0 auto;
   color: var(--subtle);
+  cursor: pointer;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  text-align: right;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.node .badge:hover,
+.node .badge:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--text);
+}
+
+.node .estimate-editor {
+  width: 48px;
+  height: 24px;
+  flex: 0 0 48px;
+  padding: 2px 5px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  outline: 0;
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: text;
+}
+
+.node .estimate-editor:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .node .del {
-  width: 20px;
-  flex: 0 0 20px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  min-height: 24px;
   border-radius: 7px;
   color: transparent;
   font-size: 14px;
@@ -1397,7 +1463,7 @@ body[data-theme='bold'] .heatmap-cell {
   opacity: 0.85;
 }
 
-#tree > #tree-hint[data-state="empty"] {
+#tree > #tree-empty-hint[data-state="empty"] {
   max-width: 240px;
   margin: 18px auto;
   padding: 12px 14px;
@@ -1405,6 +1471,23 @@ body[data-theme='bold'] .heatmap-cell {
   border-radius: 11px;
   background: rgba(255, 245, 234, 0.025);
   color: var(--muted);
+}
+
+.shortcut-hint {
+  display: none;
+  flex: 0 0 auto;
+  margin: 4px 2px 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line-faint);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--subtle);
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+body[data-mode="expanded"] .shortcut-hint {
+  display: block;
 }
 
 /* ---------- settings ---------- */
@@ -1527,6 +1610,10 @@ body[data-theme='bold'] .heatmap-cell {
   border: 1px solid var(--line-faint);
   border-radius: 10px;
   background: rgba(255, 245, 234, 0.018);
+}
+
+.sync-port-row {
+  margin: 0 !important;
 }
 
 .sync-detail {
@@ -1754,11 +1841,11 @@ body[data-theme='monochrome'] .node .sess.on,
 body[data-theme='monochrome'] .node:hover .sess.on,
 body[data-theme='monochrome'] .node:focus-within .sess.on {
   border-color: var(--text);
-  background: var(--text);
+  background: transparent;
   box-shadow: none;
 }
 
-body[data-theme='monochrome'] #tree > #tree-hint[data-state='empty'] {
+body[data-theme='monochrome'] #tree > #tree-empty-hint[data-state='empty'] {
   border-style: solid;
   border-color: var(--line);
   background: rgba(255, 255, 255, 0.04);
@@ -2062,9 +2149,9 @@ body[data-theme='bold'] .node.selected {
 }
 
 body[data-theme='bold'] .node .check {
-  width: 19px;
-  height: 19px;
-  flex-basis: 19px;
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
   border-width: 2px;
   border-color: var(--line);
   border-radius: 6px;
@@ -2077,9 +2164,9 @@ body[data-theme='bold'] .node.done .check {
 }
 
 body[data-theme='bold'] .node .sess {
-  width: 11px;
-  height: 11px;
-  flex-basis: 11px;
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
   border-width: 2px;
 }
 
@@ -2087,7 +2174,7 @@ body[data-theme='bold'] .node .sess.on,
 body[data-theme='bold'] .node:hover .sess.on,
 body[data-theme='bold'] .node:focus-within .sess.on {
   border-color: var(--accent-strong);
-  background: var(--accent-strong);
+  background: transparent;
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent-strong) 60%, transparent);
 }
 
@@ -2103,7 +2190,7 @@ body[data-theme='bold'] #task-toolbar {
   letter-spacing: 0.04em;
 }
 
-body[data-theme='bold'] #tree > #tree-hint[data-state='empty'] {
+body[data-theme='bold'] #tree > #tree-empty-hint[data-state='empty'] {
   border-width: 2px;
   border-style: solid;
   border-color: var(--line);

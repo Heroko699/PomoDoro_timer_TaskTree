@@ -42,6 +42,7 @@ form { display: grid; gap: 12px; margin-top: 18px; }
 label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
 input { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; outline: 0; background: rgba(0,0,0,.12); color: var(--text); }
 input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242,141,145,.14); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 3px; }
 .primary { min-height: 48px; border: 0; border-radius: 999px; background: linear-gradient(135deg, var(--accent), var(--accent-strong)); color: var(--accent-ink); font-weight: 850; box-shadow: 0 10px 20px rgba(242,141,145,.22); }
 .primary:disabled { opacity: .6; cursor: wait; }
 .error { margin-top: 12px; color: #ffb4aa; font-size: 12px; }
@@ -54,11 +55,22 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242,141,14
 .timer-status { margin-top: 5px; color: var(--subtle); font-size: 13px; }
 .timer-track { height: 6px; margin: 26px 0 16px; overflow: hidden; border-radius: 999px; background: rgba(0,0,0,.2); }
 .timer-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-strong)); transition: width .25s linear; }
-.link { border: 0; background: transparent; color: var(--accent-strong); font-size: 12px; font-weight: 750; }
+.timer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.link { min-height: 44px; padding: 8px; border: 0; border-radius: 10px; background: transparent; color: var(--accent-strong); font-size: 12px; font-weight: 750; }
+.link.danger { color: #ffb4aa; }
 .install-card { padding: 15px 18px; }
 footer { margin: 18px 4px 0; color: var(--subtle); font-size: 11px; text-align: center; }
 
 @media (prefers-color-scheme: light) {
-  :root { color-scheme: light; --bg: #fff9f4; --surface: #fff; --line: #ead8d1; --text: #3b292f; --muted: #725d64; --subtle: #987f86; --shadow: rgba(87,53,48,.12); }
+  :root { color-scheme: light; --bg: #fff9f4; --surface: #fff; --line: #ead8d1; --text: #3b292f; --muted: #725d64; --subtle: #6e555e; --shadow: rgba(87,53,48,.12); }
   input { background: #fffaf7; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

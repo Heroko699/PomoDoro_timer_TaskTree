@@ -15,6 +15,7 @@ function normalizeTheme(value) {
 const el = {
   body: document.body,
   tbLabel: $('#tb-label'),
+  modeButton: $('#btn-mode'),
   phase: $('#phase-label'),
   pips: $('#pips'),
   clock: $('#clock'),
@@ -33,6 +34,7 @@ const el = {
   syncAddress: $('#sync-address'),
   syncMobileUrl: $('#sync-mobile-url'),
   syncToken: $('#sync-token'),
+  syncPort: document.querySelector('[data-setting="syncPort"]'),
   syncStatus: $('#sync-status'),
 };
 
@@ -41,6 +43,8 @@ let alertTimer = null;
 let chime = null;
 let timerCueTimer = null;
 let timerCueToken = 0;
+let focusEntryWhenExpanded = false;
+let renderedTreeSignature = '';
 const buttonFeedbackTimers = new WeakMap();
 
 const TIMER_CUE_CLASSES = [
@@ -267,16 +271,35 @@ function renderTimer(t) {
   el.tbLabel.textContent = state.mode === 'expanded' ? 'Pomodoro' : '';
 }
 
+function renderModeButton(mode) {
+  if (!el.modeButton) return;
+  const expanded = mode === 'expanded';
+  const label = expanded ? 'Collapse task list' : 'Expand task list';
+  el.modeButton.textContent = expanded ? '⌃' : '⌄';
+  el.modeButton.title = label;
+  el.modeButton.setAttribute('aria-label', label);
+  el.modeButton.setAttribute('aria-expanded', String(expanded));
+}
+
 function renderSession() {
   const items = state.session.items;
   if (!items.length) {
     el.chips.textContent = '';
+    el.chips.setAttribute('aria-label', 'No focus task selected. Open the task list to choose one.');
     return;
   }
   const first = items[0];
   const extra = items.length - 1;
   el.chips.textContent = `▸ ${first.title}${extra ? ` · +${extra} more` : ''}`;
-  el.chips.title = items.map((i) => `${i.done ? '✓ ' : ''}${i.title}`).join('\n');
+  el.chips.title =
+    items.map((i) => `${i.done ? '✓ ' : ''}${i.title}`).join('\n')
+    + (items.length > 1 ? '\n\nEach selected task receives focus credit.' : '');
+  el.chips.setAttribute(
+    'aria-label',
+    items.length === 1
+      ? `Focus task: ${first.title}`
+      : `${items.length} focus tasks selected. Each selected task receives focus credit.`,
+  );
 }
 
 function renderSettings() {
@@ -394,6 +417,7 @@ function apply(next) {
   state = next;
   el.body.dataset.mode = state.mode;
   el.body.dataset.theme = normalizeTheme(state.settings.theme);
+  renderModeButton(state.mode);
   renderTimer(state.timer);
   triggerTimerCues(previous?.timer, state.timer);
   renderSession();
@@ -402,8 +426,19 @@ function apply(next) {
   renderSync();
   el.undo.hidden = !state.canUndo;
   if (state.mode === 'expanded') {
-    renderTree(el.tree, state.tasks, state.session.selectedTaskIds, state.focusTaskId);
+    // Timer snapshots arrive four times a second. Rebuilding an unchanged tree
+    // on every tick would dismiss inline editors and churn keyboard focus.
+    const treeSignature = JSON.stringify([state.tasks, state.session.selectedTaskIds]);
+    if (treeSignature !== renderedTreeSignature) {
+      renderTree(el.tree, state.tasks, state.session.selectedTaskIds, state.focusTaskId);
+      renderedTreeSignature = treeSignature;
+    }
     renderHeatmap(state.taskCompletionHistory);
+    if (focusEntryWhenExpanded) {
+      focusEntryWhenExpanded = false;
+      showTab('tasks');
+      el.addInput.focus();
+    }
   }
 }
 
@@ -436,10 +471,9 @@ $('#btn-primary').addEventListener('click', () => sendWithFeedback(el.primary, '
 $('#btn-reset').addEventListener('click', () => sendWithFeedback($('#btn-reset'), 'RESET', undefined, 'reset'));
 $('#btn-skip').addEventListener('click', () => sendWithFeedback($('#btn-skip'), 'SKIP', undefined, 'skip'));
 $('#btn-hide').addEventListener('click', () => sendWithFeedback($('#btn-hide'), 'HIDE', undefined, 'hide'));
-$('#btn-mode').addEventListener('click', () => {
+el.modeButton.addEventListener('click', () => {
   const next = state?.mode === 'expanded' ? 'compact' : 'expanded';
-  $('#btn-mode').textContent = next === 'expanded' ? '⌄' : '⌃';
-  sendWithFeedback($('#btn-mode'), 'SET_MODE', { mode: next }, 'mode');
+  sendWithFeedback(el.modeButton, 'SET_MODE', { mode: next }, 'mode');
 });
 el.chips.addEventListener('click', () => {
   if (state?.mode !== 'expanded') sendWithFeedback(el.chips, 'SET_MODE', { mode: 'expanded' }, 'open-tasks');
@@ -482,20 +516,37 @@ const tabPanels = {
 };
 
 function showTab(name) {
+  if (!Object.prototype.hasOwnProperty.call(tabPanels, name)) return;
   for (const [key, panel] of Object.entries(tabPanels)) {
     if (panel) panel.hidden = key !== name;
   }
-  for (const tab of document.querySelectorAll('#tabs button')) {
+  for (const tab of document.querySelectorAll('#tabs [role="tab"]')) {
     const active = tab.dataset.tab === name;
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
   }
 }
 
-for (const tab of document.querySelectorAll('#tabs button')) {
+const tabs = [...document.querySelectorAll('#tabs [role="tab"]')];
+for (const tab of tabs) {
   tab.addEventListener('click', () => {
     buttonFeedback(tab, `tab-${tab.dataset.tab}`);
     showTab(tab.dataset.tab);
+  });
+  tab.addEventListener('keydown', (event) => {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const index = tabs.indexOf(tab);
+    const nextIndex = event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? tabs.length - 1
+        : (index + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length;
+    const next = tabs[nextIndex];
+    if (!next) return;
+    showTab(next.dataset.tab);
+    next.focus();
   });
 }
 
@@ -512,6 +563,44 @@ for (const input of document.querySelectorAll('[data-setting]')) {
     send('SETTINGS_SET', { key, value });
   });
 }
+
+function shortcutTargetIsEditing(target) {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable
+    || !!target.closest('input, textarea, select, [contenteditable="true"]');
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.repeat || !state || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (shortcutTargetIsEditing(event.target)) return;
+
+  const key = event.key.toLowerCase();
+  // Let focused controls keep their native Space/arrow behavior instead of
+  // double-dispatching. Letter shortcuts remain available from controls.
+  if ((event.code === 'Space' || event.key === ' ') && event.target instanceof HTMLElement && event.target.closest('button, [role="tab"]')) return;
+  if (event.code === 'Space' || event.key === ' ') {
+    event.preventDefault();
+    sendWithFeedback(el.primary, 'START', undefined, 'start');
+  } else if (key === 'r') {
+    event.preventDefault();
+    sendWithFeedback($('#btn-reset'), 'RESET', undefined, 'reset');
+  } else if (key === 's') {
+    event.preventDefault();
+    sendWithFeedback($('#btn-skip'), 'SKIP', undefined, 'skip');
+  } else if (key === 'e') {
+    event.preventDefault();
+    const next = state.mode === 'expanded' ? 'compact' : 'expanded';
+    sendWithFeedback(el.modeButton, 'SET_MODE', { mode: next }, 'mode');
+  } else if (event.key === '/') {
+    event.preventDefault();
+    if (state.mode !== 'expanded') {
+      focusEntryWhenExpanded = true;
+      send('SET_MODE', { mode: 'expanded' });
+    }
+    showTab('tasks');
+    if (state.mode === 'expanded') el.addInput.focus();
+  }
+});
 
 window.pomo.onState(apply);
 window.pomo.onAlert(onAlert);

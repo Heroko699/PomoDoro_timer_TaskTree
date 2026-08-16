@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#211a1f" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http: https:; worker-src 'self'; manifest-src 'self'" />
     <title>Pomodoro Pocket</title>
     <link rel="manifest" href="/mobile/manifest.webmanifest" />
     <link rel="stylesheet" href="/mobile/styles.css" />
@@ -37,18 +38,21 @@
         <p id="connect-error" class="error" role="alert" hidden></p>
       </section>
 
-      <section id="timer-card" class="card timer-card" aria-live="polite" hidden>
+      <section id="timer-card" class="card timer-card" aria-labelledby="phase-label" tabindex="-1" hidden>
         <div class="timer-topline">
           <span id="phase-label">Focus</span>
-          <span id="connection-label" class="connection-label">Connected</span>
+          <span id="connection-label" class="connection-label" role="status" aria-live="polite" aria-atomic="true">Connected</span>
         </div>
-        <div id="clock" class="clock" role="timer">25:00</div>
+        <div id="clock" class="clock" role="timer" aria-label="Time remaining" aria-live="off">25:00</div>
         <p id="task-title" class="task-title">No task selected</p>
         <p id="timer-status" class="timer-status">Waiting for the desktop</p>
         <div class="timer-track" aria-hidden="true"><span id="timer-fill"></span></div>
         <div class="timer-footer">
           <span id="session-count">0 tasks in session</span>
-          <button id="disconnect" class="link" type="button">Disconnect</button>
+          <div class="timer-actions">
+            <button id="disconnect" class="link" type="button">Disconnect</button>
+            <button id="forget-pairing" class="link danger" type="button">Forget pairing</button>
+          </div>
         </div>
       </section>
 

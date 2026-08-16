@@ -13,7 +13,7 @@
         <span class="brand-mark" aria-hidden="true">☕</span>
         <span id="tb-label">Pomodoro</span>
         <div id="tb-actions" class="titlebar-actions">
-          <button id="btn-mode" type="button" class="icon" title="Toggle task list" aria-label="Toggle task list">⌃</button>
+          <button id="btn-mode" type="button" class="icon" title="Expand task list" aria-label="Expand task list" aria-expanded="false">⌄</button>
           <button id="btn-hide" type="button" class="icon" title="Hide Pomodoro Widget to tray" aria-label="Hide Pomodoro Widget to tray">✕</button>
         </div>
       </header>
@@ -34,13 +34,14 @@
         <button id="session-chips" type="button" title="Open the current session task list" aria-label="Open the current session task list"></button>
       </section>
 
-      <nav id="tabs" class="section-tabs" aria-label="Widget sections">
-        <button type="button" data-tab="tasks" class="active" aria-selected="true" title="Show tasks">Tasks</button>
-        <button type="button" data-tab="progress" aria-selected="false" title="Show completion progress">Progress</button>
-        <button type="button" data-tab="settings" aria-selected="false" title="Show settings">Settings</button>
+      <nav id="tabs" class="section-tabs" role="tablist" aria-label="Widget sections">
+        <button id="tab-tasks" type="button" role="tab" data-tab="tasks" class="active" aria-selected="true" aria-controls="panel-tasks" tabindex="0" title="Show tasks">Tasks</button>
+        <button id="tab-progress" type="button" role="tab" data-tab="progress" aria-selected="false" aria-controls="panel-progress" tabindex="-1" title="Show completion progress">Progress</button>
+        <button id="tab-settings" type="button" role="tab" data-tab="settings" aria-selected="false" aria-controls="panel-settings" tabindex="-1" title="Show settings">Settings</button>
       </nav>
+      <p id="shortcut-hint" class="shortcut-hint">Shortcuts: Space start/pause · R reset · S skip · E expand/compact · / focus task entry</p>
 
-      <section id="panel-tasks" class="panel task-panel" aria-labelledby="tasks-heading">
+      <section id="panel-tasks" class="panel task-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-tasks">
         <div class="panel-intro task-panel-intro">
           <span class="panel-kicker" aria-hidden="true">☕ tiny wins</span>
           <h2 id="tasks-heading" class="panel-heading">Task nest</h2>
@@ -54,17 +55,17 @@
           </span>
           <input id="add-input" type="text" placeholder="Add a little task" title="Add a new task" aria-label="New task" autocomplete="off" maxlength="200" />
         </form>
-        <div id="tree" class="task-tree" role="tree" aria-label="Your tasks"></div>
+        <div id="tree" class="task-tree" role="tree" aria-label="Your tasks" aria-describedby="tree-hint"></div>
         <div id="task-toolbar" class="task-toolbar" role="group" aria-label="Task actions">
           <span id="today-count" aria-live="polite"></span>
           <div class="spacer"></div>
           <button id="btn-undo" type="button" class="link" title="Undo the last deleted task" aria-label="Undo the last deleted task" hidden>Undo delete</button>
           <button id="btn-clear-session" type="button" class="link" title="Clear the current focus session" aria-label="Clear the current focus session">Clear session</button>
         </div>
-        <p id="tree-hint">Tab / Shift+Tab nests · Alt+↑↓ reorders · the dot adds a task to this session</p>
+        <p id="tree-hint">Enter saves · Alt+Right indents · Alt+Left outdents · Alt+Up/Down reorders · the dot adds a task to this session</p>
       </section>
 
-      <section id="panel-settings" class="panel settings-panel" aria-labelledby="settings-heading" hidden>
+      <section id="panel-settings" class="panel settings-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-settings" hidden>
         <div class="panel-intro settings-intro">
           <span class="panel-kicker" aria-hidden="true">✦ make it yours</span>
           <h2 id="settings-heading" class="panel-heading">Focus recipe</h2>
@@ -95,6 +96,8 @@
         <hr aria-hidden="true" />
         <div class="settings-group settings-behavior" role="group" aria-labelledby="settings-behavior-heading">
           <h3 id="settings-behavior-heading" class="settings-heading">Cozy workspace</h3>
+          <label class="row"><span>Auto-advance to the next phase</span><input type="checkbox" data-setting="autoAdvance" aria-label="Automatically start the next focus or break phase" title="Start the next focus or break phase automatically" /></label>
+          <label class="row"><span>Pause when the PC sleeps</span><input type="checkbox" data-setting="pauseOnSuspend" aria-label="Pause the timer when the PC sleeps" title="Pause the active timer when the PC sleeps" /></label>
           <label class="row"><span>Stay behind other windows</span><input type="checkbox" data-setting="alwaysOnBottom" aria-label="Keep widget behind other windows" title="Keep widget behind other windows" /></label>
           <label class="row"><span>Completing a task completes its subtasks</span><input type="checkbox" data-setting="cascadeComplete" aria-label="Complete subtasks with their parent task" title="Complete subtasks with their parent task" /></label>
           <label class="row"><span>Hide completed tasks</span><input type="checkbox" data-setting="hideCompleted" aria-label="Hide completed tasks" title="Hide completed tasks" /></label>
@@ -105,6 +108,7 @@
           <h3 id="settings-sync-heading" class="settings-heading">Phone sync</h3>
           <label class="row"><span>Enable local bridge</span><input type="checkbox" data-setting="syncEnabled" aria-label="Enable the phone sync bridge" title="Expose the timer to the phone companion on the local network" /></label>
           <div id="sync-details" class="sync-details" hidden>
+            <label class="row sync-port-row"><span>Bridge port</span><input type="number" min="1024" max="65535" step="1" data-setting="syncPort" aria-label="Local bridge port" title="Port used by the local phone sync bridge" /></label>
             <div class="sync-detail"><span>Address</span><code id="sync-address">Waiting for bridge…</code></div>
             <div class="sync-detail"><span>Phone</span><code id="sync-mobile-url">Open the address + /mobile</code></div>
             <div class="sync-detail"><span>Token</span><code id="sync-token">—</code></div>
@@ -120,7 +124,7 @@
         <p id="zorder-warning" role="alert" hidden>Always-on-bottom is unavailable — the widget will behave like a normal window.</p>
       </section>
 
-      <section id="panel-progress" class="panel progress-panel" aria-labelledby="progress-heading" hidden>
+      <section id="panel-progress" class="panel progress-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-progress" hidden>
         <div class="panel-intro progress-intro">
           <span class="panel-kicker" aria-hidden="true">✦ little streaks</span>
           <h2 id="progress-heading" class="panel-heading">Progress</h2>

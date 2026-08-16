@@ -47,9 +47,16 @@ await app.whenReady();
 const store = await import('../src/main/store.js');
 const tasks = await import('../src/main/tasks.js');
 const timer = await import('../src/main/timer.js');
+const syncBridge = await import('../src/main/sync.js');
 const zorder = await import('../src/main/zorder.js');
 const { todayKey: sharedTodayKey } = await import('../src/shared/constants.js');
 const { toSyncSnapshot } = await import('../src/shared/sync.js');
+const {
+  isAllowedNavigation,
+  normalizeSettings,
+  resolveDevServerUrl,
+  sanitizeSetting,
+} = await import('../src/shared/settings.js');
 
 store.init();
 tasks.validate();
@@ -111,6 +118,15 @@ check('cascade complete, then selective revert', () => {
   tasks.setDone(parent, false, true);
   assert(!d.tasks.byId[a].done, 'a reverts');
   assert(d.tasks.byId[b].done, 'b must survive the revert');
+});
+
+check('hiding completed parents keeps open descendants visible', () => {
+  const parent = tasks.add({ title: 'Completed wrapper' });
+  const child = tasks.add({ title: 'Still open', parentId: parent });
+  tasks.setDone(parent, true, false);
+  const visible = tasks.flatten({ hideCompleted: true });
+  assert(!visible.some((node) => node.id === parent), 'completed parent should be hidden');
+  assert(visible.some((node) => node.id === child), 'open child should remain visible');
 });
 
 check('task completion history records completed work', () => {
@@ -183,12 +199,56 @@ check('delete subtree preserves pomodoro history and supports undo', () => {
   assert(d.session.selectedTaskIds.includes(a), 'selection restored');
 });
 
+check('delete scrubs stale parent/root references and undo avoids duplicates', () => {
+  const { parent } = globalThis.__ids;
+  const child = tasks.add({ title: 'delete reference check', parentId: parent });
+
+  // Simulate the duplicate/stale references that can be left by an interrupted
+  // write or an older malformed data file.
+  d.tasks.byId[parent].childIds.push(child);
+  d.tasks.rootIds.push(child);
+  tasks.remove(child);
+  assert(!d.tasks.byId[parent].childIds.includes(child), 'deleted child must leave every parent list');
+  assert(!d.tasks.rootIds.includes(child), 'deleted child must leave rootIds');
+
+  tasks.undoDelete();
+  assert(d.tasks.byId[parent].childIds.filter((id) => id === child).length === 1, 'undo restores one parent reference');
+  assert(!d.tasks.rootIds.includes(child), 'undo must not re-root a child');
+
+  const root = tasks.add({ title: 'delete root reference check' });
+  d.tasks.rootIds.push(root);
+  tasks.remove(root);
+  assert(!d.tasks.rootIds.includes(root), 'deleted root must leave rootIds');
+  tasks.undoDelete();
+  assert(d.tasks.rootIds.filter((id) => id === root).length === 1, 'undo must not duplicate a root reference');
+});
+
 check('validate repairs a broken parent link', () => {
   const orphan = tasks.add({ title: 'orphan' });
   d.tasks.byId[orphan].parentId = 'does-not-exist';
   tasks.validate();
   assert(d.tasks.byId[orphan].parentId === null, 'orphan re-rooted');
   assert(d.tasks.rootIds.includes(orphan), 'orphan appears in rootIds');
+});
+
+check('validate caps hostile persisted task depth', () => {
+  const ids = [];
+  for (let index = 0; index < 80; index += 1) {
+    const id = `deep_${index}`;
+    ids.push(id);
+    d.tasks.byId[id] = {
+      ...tasks.makeNode(`Deep ${index}`, index ? ids[index - 1] : null),
+      id,
+      childIds: index === 79 ? [] : [`deep_${index + 1}`],
+    };
+  }
+  d.tasks.rootIds.push(ids[0]);
+  tasks.validate();
+  assert(ids.every((id) => tasks.depthOf(id) < 5), 'persisted task depth should be capped');
+  for (const id of ids) delete d.tasks.byId[id];
+  d.tasks.rootIds = d.tasks.rootIds.filter((id) => !ids.includes(id));
+  for (const node of Object.values(d.tasks.byId)) node.childIds = node.childIds.filter((id) => !ids.includes(id));
+  tasks.validate();
 });
 
 /* ---------- timer ---------- */
@@ -214,6 +274,66 @@ check('a running block with no end time is rebased, not stuck', () => {
   timer.reset();
 });
 
+check('an elapsed persisted block completes once during timer init', () => {
+  const state = store.get();
+  const task = tasks.add({ title: 'restart completion check' });
+  state.session.selectedTaskIds = [task];
+  state.settings.autoAdvance = false;
+  Object.assign(state.timer, {
+    phase: 'focus',
+    status: 'running',
+    plannedMs: 60000,
+    remainingMs: 0,
+    endsAt: Date.now() - 1,
+    startedAt: Date.now() - 60000,
+  });
+
+  let completions = 0;
+  let payload = null;
+  timer.init({ onTick: () => {}, onComplete: (value) => { completions += 1; payload = value; } });
+  assert(completions === 1, 'init should emit one completion for an elapsed block');
+  assert(payload?.finished === 'focus' && payload.autoAdvanced === false, 'completion payload should describe the finished block');
+  assert(state.timer.status === 'done', 'non-auto-advance completion should await acknowledgement');
+  assert(state.tasks.byId[task].ownPomodoros === 1, 'elapsed focus should credit its task once');
+
+  timer.init({ onTick: () => {}, onComplete: () => { completions += 1; } });
+  assert(completions === 1, 're-initializing a completed block must not credit it again');
+  state.session.selectedTaskIds = [];
+  timer.reset();
+});
+
+check('an elapsed persisted block preserves auto-advance on init', () => {
+  const state = store.get();
+  const task = tasks.add({ title: 'auto-advance restart check' });
+  state.session.selectedTaskIds = [task];
+  state.settings.autoAdvance = true;
+  Object.assign(state.timer, {
+    phase: 'focus',
+    status: 'running',
+    plannedMs: 60000,
+    remainingMs: 0,
+    endsAt: Date.now() - 1,
+    startedAt: Date.now() - 60000,
+  });
+
+  let completions = 0;
+  let payload = null;
+  try {
+    timer.init({ onTick: () => {}, onComplete: (value) => { completions += 1; payload = value; } });
+    assert(completions === 1, 'auto-advance init should emit one completion');
+    assert(payload?.autoAdvanced === true, 'auto-advance flag should be preserved');
+    assert(state.timer.status === 'running' && state.timer.phase === 'short', 'the next phase should start immediately');
+    assert(state.tasks.byId[task].ownPomodoros === 1, 'auto-advanced elapsed focus should credit once');
+
+    timer.init({ onTick: () => {}, onComplete: () => { completions += 1; } });
+    assert(completions === 1, 'auto-advanced block must not complete again on re-init');
+  } finally {
+    state.settings.autoAdvance = false;
+    state.session.selectedTaskIds = [];
+    timer.reset();
+  }
+});
+
 check('sync payload preserves an absolute timer anchor', () => {
   const payload = toSyncSnapshot(
     {
@@ -235,6 +355,36 @@ check('sync payload preserves an absolute timer anchor', () => {
   eq(payload.serverTime, 1785999100123, 'server timestamp');
   eq(payload.timer.endsAt, 1786000000000, 'absolute end timestamp');
   eq(payload.task.title, 'Write sync tests', 'current task travels with the timer');
+  const idle = toSyncSnapshot({ timer: { endsAt: null, startedAt: null }, session: { items: [] } });
+  eq(idle.timer.endsAt, null, 'idle end timestamp stays null');
+  eq(idle.timer.startedAt, null, 'idle start timestamp stays null');
+});
+
+/* ---------- renderer-facing guards ---------- */
+
+check('settings writes are typed, allowlisted, and clamped', () => {
+  eq(sanitizeSetting('focusMinutes', 9999), 120, 'focus duration clamps to the ceiling');
+  eq(sanitizeSetting('longBreakEvery', 0), 1, 'long-break cadence clamps to the floor');
+  eq(sanitizeSetting('volume', 5), 1, 'volume clamps into 0..1');
+  eq(sanitizeSetting('syncPort', 80), 1024, 'sync port stays outside the privileged range');
+  eq(sanitizeSetting('theme', 'untrusted-theme'), 'cozy', 'invalid themes fall back safely');
+  eq(sanitizeSetting('__proto__', 'x'), undefined, 'prototype keys are rejected');
+  eq(sanitizeSetting('nonexistent', 1), undefined, 'unknown keys are rejected');
+  const normalized = normalizeSettings({ focusMinutes: Infinity, soundEnabled: 'yes' });
+  eq(normalized.focusMinutes, 25, 'non-finite persisted duration falls back');
+  eq(normalized.soundEnabled, true, 'invalid persisted boolean falls back');
+});
+
+check('dev server and navigation stay on trusted local content', () => {
+  const dev = resolveDevServerUrl('http://localhost:5173');
+  assert(dev === 'http://localhost:5173/', 'documented loopback dev URL should resolve');
+  eq(resolveDevServerUrl('https://evil.example'), null, 'remote dev URL is rejected');
+  eq(resolveDevServerUrl('file:///C:/temp/index.html'), null, 'file dev URL is rejected');
+  assert(isAllowedNavigation('http://localhost:5173/tasks', dev), 'same dev origin may navigate');
+  assert(!isAllowedNavigation('http://127.0.0.1:5173/tasks', dev), 'different dev origin is blocked');
+  const packaged = 'file:///D:/pomodoro-widget/dist/renderer/index.html';
+  assert(isAllowedNavigation(packaged, null, packaged), 'exact packaged entry may load');
+  assert(!isAllowedNavigation('file:///D:/temp/untrusted.html', null, packaged), 'other local files are blocked');
 });
 
 check('pause and resume preserve remaining time', async () => {
@@ -302,6 +452,33 @@ check('data survives a save/reload round trip', () => {
   assert(raw.version === 1, 'version written');
 });
 
+check('malformed persisted primitives are normalized before startup', () => {
+  const file = path.join(sandbox, 'pomodoro.json');
+  const malformed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  malformed.settings.focusMinutes = null;
+  malformed.settings.longBreakEvery = 999999;
+  malformed.timer = { ...malformed.timer, status: 'running', plannedMs: 'nope', remainingMs: Infinity, endsAt: 'bad' };
+  malformed.window.compactSize = { width: 'bad', height: -1 };
+  fs.writeFileSync(file, JSON.stringify(malformed), 'utf8');
+  store.init();
+  const repaired = store.get();
+  eq(repaired.settings.focusMinutes, 25, 'invalid duration falls back');
+  eq(repaired.settings.longBreakEvery, 12, 'persisted cadence clamps');
+  eq(repaired.timer.status, 'paused', 'running timer without a valid anchor becomes paused');
+  eq(repaired.timer.endsAt, null, 'invalid timer anchor is cleared');
+  assert(Number.isFinite(repaired.timer.plannedMs), 'planned duration is finite');
+  assert(repaired.window.compactSize.width === 300 && repaired.window.compactSize.height === 120, 'window size is clamped');
+});
+
+check('rolling backup tracks the previous valid generation', () => {
+  store.get().settings.focusMinutes = 30;
+  store.flush();
+  store.get().settings.focusMinutes = 31;
+  store.flush();
+  const backup = JSON.parse(fs.readFileSync(path.join(sandbox, 'pomodoro.bak.json'), 'utf8'));
+  eq(backup.settings.focusMinutes, 30, 'backup should contain the immediately previous save');
+});
+
 check('corrupt data file is preserved, not lost', () => {
   fs.writeFileSync(path.join(sandbox, 'pomodoro.json'), '{ this is not json', 'utf8');
   store.init();
@@ -310,16 +487,39 @@ check('corrupt data file is preserved, not lost', () => {
   assert(store.get().version === 1, 'app still starts with usable data');
 });
 
+await (async () => {
+  const starting = syncBridge.start();
+  const stopping = syncBridge.stop();
+  await Promise.all([starting, stopping]);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  check('an immediate sync stop cancels a queued listener', () => {
+    assert(!syncBridge.info().running, 'bridge must remain stopped after start/stop race');
+  });
+})();
+
 /* ---------- tray ---------- */
 
-const { trayCalls } = await import('electron');
+const { trayCalls, Tray } = await import('electron');
 const tray = await import('../src/main/tray.js');
+const tooltipCalls = [];
+Tray.prototype.setToolTip = function recordTooltip(text) {
+  tooltipCalls.push(text);
+};
 
 check('tray renders an icon on create and on update', () => {
   tray.create({});
   assert(tray.getCurrentImage(), 'an icon exists after create');
   tray.update({ phase: 'focus', status: 'running', remainingMs: 14 * 60000 }, 'a task');
   assert(tray.getCurrentImage(), 'an icon exists after update');
+});
+
+check('tray refreshes session tooltip when the icon key is unchanged', () => {
+  const timerState = { phase: 'focus', status: 'running', remainingMs: 13 * 60000 };
+  tray.update(timerState, 'first task');
+  const afterFirst = tooltipCalls.length;
+  tray.update(timerState, 'second task');
+  assert(tooltipCalls.length === afterFirst + 1, 'session changes should refresh the tooltip without repainting the icon');
+  assert(tooltipCalls.at(-1).includes('second task'), 'tooltip should include the latest session summary');
 });
 
 // The end-of-block flash alternates the icon with a blank one. Passing a falsy image
